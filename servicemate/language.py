@@ -212,12 +212,32 @@ def _extract_dates(text: str, tokens: list[str], session: date, enabled: bool) -
             if tok in {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "wed", "thu", "fri", "sat", "sun"}:
                 found.append(_next_weekday(session, WEEKDAYS[tok]))
                 break
+    found.extend(_relative_english_dates(text, session))
     unique: list[str] = []
     for item in found:
         iso = item.isoformat()
         if iso not in unique:
             unique.append(iso)
     return unique
+
+
+def _relative_english_dates(text: str, session: date) -> list[date]:
+    lower = text.lower()
+    marks: list[tuple[int, date]] = []
+    spans = [(match.start(), match.end()) for match in re.finditer(r"\bday after tomorrow\b", lower)]
+    for start, _end in spans:
+        marks.append((start, session + timedelta(days=2)))
+
+    def inside(pos: int) -> bool:
+        return any(start <= pos < end for start, end in spans)
+
+    for match in re.finditer(r"\btomorrow\b", lower):
+        if not inside(match.start()):
+            marks.append((match.start(), session + timedelta(days=1)))
+    for match in re.finditer(r"\btoday\b", lower):
+        marks.append((match.start(), session))
+    marks.sort(key=lambda item: item[0])
+    return [item[1] for item in marks]
 
 
 def _city(tokens: list[str], enabled: bool) -> str | None:
@@ -227,6 +247,25 @@ def _city(tokens: list[str], enabled: bool) -> str | None:
     for tok in tokens:
         if tok in aliases:
             return aliases[tok]
+    return None
+
+
+_PLACE_SKIP = {
+    "the", "a", "an", "my", "your", "our", "this", "that", "tomorrow", "today",
+    "day", "after", "next", "car", "cars", "rental", "rent", "booking", "book",
+    "suv", "sedan", "economy", "compact", "luxury", "morning", "evening",
+}
+
+
+def unserved_place(tokens: list[str]) -> str | None:
+    """A city the customer named that this desk does not serve."""
+    for index, tok in enumerate(tokens):
+        if tok not in {"from", "in", "at"} or index + 1 >= len(tokens):
+            continue
+        nxt = tokens[index + 1]
+        if nxt in CITY_ALIASES or nxt in _PLACE_SKIP or not nxt.isalpha() or len(nxt) < 3:
+            continue
+        return nxt[:1].upper() + nxt[1:]
     return None
 
 
@@ -378,6 +417,10 @@ def analyze(text: str, session_date: date, *, enabled: bool = True) -> Understan
     city = _city(latin_tokens, enabled)
     if city:
         slots["location"] = city
+    else:
+        other = unserved_place(latin_tokens)
+        if other:
+            slots["unserved_location"] = other
     car_class = _car_class(latin_tokens, enabled)
     if car_class in CAR_CLASSES:
         slots["car_class"] = car_class

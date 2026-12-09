@@ -14,6 +14,7 @@ from datetime import date
 from servicemate.config import (
     AGENT_INTENTS,
     GENERATION,
+    LOCATIONS,
     MUTATING_TOOLS,
     PROMPT_DIR,
     Settings,
@@ -259,6 +260,11 @@ class Dialogue:
 
     def _dispatch(self, understood: dict) -> str:
         intent = understood.get("intent") or "unknown"
+        unserved = self.state["slots"].get("unserved_location")
+        if unserved and intent in {"book", "availability", "quote", "multi"}:
+            self.route_used = "workflow"
+            cities = ", ".join(LOCATIONS)
+            return f"I do not have cars in {unserved}. I can help in {cities}. {NOTHING_BOOKED}."
         block = self._date_block(self.state["slots"])
         if block and intent in {"book", "availability", "quote", "multi"}:
             self.route_used = "workflow"

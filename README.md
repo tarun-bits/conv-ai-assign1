@@ -22,7 +22,7 @@ streamlit run app.py
 
 The first reply downloads the model weights (about 3 GB for Qwen 1.5B, about 7 GB for Phi-3 mini) into the Hugging Face cache. Later replies reuse the loaded weights. On a CPU, a reply can take a minute.
 
-Phi-3 mini is selected in the sidebar. It needs more RAM than Qwen 1.5B.
+Phi-3 mini is the second choice in the Model dropdown. It needs more RAM than Qwen 1.5B.
 
 ## What you can say
 
@@ -33,7 +33,7 @@ Phi-3 mini is selected in the sidebar. It needs more RAM than Qwen 1.5B.
 
 Reply `yes` or `haan` only after the desk asks. Until then nothing is booked. `CUST1002` has an expired licence, so a booking is refused.
 
-The session date in the sidebar is the business date. A new date is a new session. Preferences and past rentals stay on the account in `data/servicemate.db`.
+The desk always uses today’s system date as the session date. A new session name starts a new conversation. Preferences and past rentals stay on the account in `data/servicemate.db`. The command line still takes `--date` so a scripted test can name a fixed day.
 
 ## Command line
 

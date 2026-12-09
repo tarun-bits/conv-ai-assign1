@@ -14,14 +14,28 @@ if str(ROOT) not in sys.path:
 PYTHON = r"C:\Users\tarun\anaconda3\envs\python312-seml\python.exe"
 QWEN_CACHE = Path.home() / ".cache" / "huggingface" / "hub" / "models--Qwen--Qwen2.5-1.5B-Instruct"
 
-st.set_page_config(page_title="How to run ServiceMate", layout="wide")
+st.set_page_config(page_title="How to run ServiceMate", layout="centered", initial_sidebar_state="collapsed")
+st.markdown(
+    """
+    <style>
+    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stSidebar"] {
+      background: #ffffff !important;
+      color: #111111 !important;
+    }
+    .stApp p, .stApp h1, .stApp h2, .stApp label, .stApp span, .stApp li, .stApp div { color: #111111; }
+    [data-testid="stToolbar"], footer, #MainMenu { display: none; }
+    .block-container { padding-top: 1.2rem; max-width: 720px; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 st.title("How to run, set up, and test")
-st.caption("Group 129 · variant V22 · car rental · local model, no API key")
+st.write("Group 129, variant V22. Local model, no API key.")
 
 st.markdown(
     "The desk on the **ServiceMate** page talks to `Qwen/Qwen2.5-1.5B-Instruct` "
     "through Hugging Face `transformers`. Nothing is mocked and no API key is used. "
-    "Phi-3 mini is the second model in the sidebar."
+    "Phi-3 mini is the second model in the Model dropdown."
 )
 
 st.header("Setup")
@@ -48,9 +62,9 @@ st.code(
     language="powershell",
 )
 st.markdown(
-    "Open the ServiceMate page. Pick an account, keep the session date at **2026-12-10** "
-    "unless you are testing another day, and type in the box at the bottom. "
-    "A new session name or date starts a fresh conversation. Preferences and rentals stay on the account."
+    "Open the ServiceMate page. Pick an account and type in the box at the bottom. "
+    "The session date is always today’s system date. A new session name starts a fresh conversation. "
+    "Preferences and rentals stay on the account."
 )
 st.info(
     "Hours and “what do you remember?” are answered from the database and do not load the model. "
@@ -59,14 +73,14 @@ st.info(
 )
 
 st.header("Talk to the agent")
-st.markdown("Try these on account **CUST1001** (Asha Iyer, Bengaluru), session date **2026-12-10**.")
+st.markdown("Try these on account **CUST1001** (Asha Iyer, Bengaluru). The desk uses today’s date.")
 st.markdown(
     """
 | You type | What should happen |
 | --- | --- |
 | `What are your hours?` | An immediate reply from the ServiceMate car desk. No model call. |
 | `Book the cheapest SUV in Bengaluru from 2026-12-20 to 2026-12-22` | The model checks cars, quotes one, and asks you to confirm. The reply says it is not booked yet. |
-| `yes` | The reservation is written. The sidebar lists the new rental. |
+| `yes` | The reservation is written. The reply names the reservation id. |
 | `yes` again | No second reservation. |
 | `kal se parson tak dilli mein badi gaadi chahiye` | Hindi/Hinglish dates and city are read, then the model asks before booking. |
 | `What do you remember about me?` | Saved preferences, or “Preferences: none.” |
@@ -99,7 +113,7 @@ st.markdown(
     """
 - `logs/servicemate.jsonl` — every model call and tool call. `purpose` is `extract` or `react` when the local model ran. `llm_calls` is 0 for hours and recall.
 - `data/servicemate.db` — customers, cars, reservations, and saved preferences.
-- The sidebar on the desk shows the account’s preferences, rentals, and past events.
+- Ask “What do you remember about me?” to see saved preferences and past events.
 """
 )
 
