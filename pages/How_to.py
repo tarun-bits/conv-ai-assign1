@@ -63,7 +63,8 @@ st.code(
 )
 st.markdown(
     "Open the ServiceMate page. Pick an account and type in the box at the bottom. "
-    "The session date is always today’s system date. A new session name starts a fresh conversation. "
+    "The session date is always today’s system date. **Reset session** clears this customer's chat "
+    "and any unconfirmed booking, and starts the conversation again. "
     "Preferences and rentals stay on the account."
 )
 st.info(

@@ -1,16 +1,10 @@
 # ServiceMate
 
-Car-rental desk for BITS WILP Conversational AI, group 129, variant V22. The assistant understands a request, calls tools that read and update SQLite, asks before a booking or cancellation, and remembers the customer. Mixed language (Hinglish and Hindi) is canonicalized in `servicemate/language.py` before the tool call.
+Car-rental desk for BITS WILP Conversational AI, group 129, variant V22. The model runs locally. No API key.
 
-The language model runs locally with Hugging Face `transformers`, the same approach as the class Qwen and Phi-3 labs. No API key. Open the app and use the **How to run, setup and test** page for the setup commands, example utterances, and the command-line checks.
+## Run and test
 
-Default model: `Qwen/Qwen2.5-1.5B-Instruct`. Second model, for comparison: `microsoft/Phi-3-mini-4k-instruct`.
-
-Group members: to be added.
-
-## Setup
-
-Use the conda environment `python312-seml` (Python 3.12).
+On this laptop, use conda `python312-seml` (Python 3.12):
 
 ```powershell
 conda activate python312-seml
@@ -21,52 +15,72 @@ copy .env.example .env
 streamlit run app.py
 ```
 
-On a machine with an NVIDIA GPU, install `requirements-gpu.txt` instead of `requirements-cpu.txt`. The model loads on CUDA when that PyTorch build can see the GPU. A `+cpu` wheel cannot.
+Open http://localhost:8501. The first booking downloads Qwen (about 3 GB). A later reply reuses it. On CPU a booking reply can take a minute.
 
-The first reply downloads the model weights (about 3 GB for Qwen 1.5B, about 7 GB for Phi-3 mini) into the Hugging Face cache. Later replies reuse the loaded weights. On a CPU, a reply can take a minute.
-
-Phi-3 mini is the second choice in the Model dropdown. It needs more RAM than Qwen 1.5B.
-
-## What you can say
-
-- `Book the cheapest SUV in Bengaluru from 2026-12-20 to 2026-12-22`
-- `kal se parson tak dilli mein badi gaadi chahiye`
-- `What are your hours?`
-- `What do you remember about me?`
-
-Reply `yes` or `haan` only after the desk asks. Until then nothing is booked. `CUST1002` has an expired licence, so a booking is refused.
-
-The desk always uses today’s system date as the session date. A new session name starts a new conversation. Preferences and past rentals stay on the account in `data/servicemate.db`. The command line still takes `--date` so a scripted test can name a fixed day.
-
-## Command line
+One command-line turn, without the browser:
 
 ```powershell
-python -m servicemate chat --customer CUST1001 --session demo --date 2026-12-10
 python -m servicemate turn --customer CUST1001 --session demo --date 2026-12-10 --text "What are your hours?"
 ```
 
-## How a turn works
+`python -m servicemate seed --reset` restores the four accounts and removes bookings made during testing.
 
-1. `servicemate/language.py` canonicalizes Hinglish and Hindi (dates such as `kal`, cities, car class, yes/no).
-2. For a booking, quote, cancellation, or multi-part request, the local model returns one JSON object. Code checks the JSON. If it fails, the model is asked once to repair it. Slots the model left empty are filled from the canonicalizer.
-3. Hours and “what do you remember?” are answered from code and the database, without a model call.
-4. Multi-step work uses the ReAct loop in `servicemate/agent.py`: the model chooses one tool, Python runs it, the result goes back to the model. A failed quote is not repeated with the same car.
-5. A booking or cancellation is stored as a pending action until the customer confirms. The tool then writes SQLite. Saying yes again does not create a second row.
-6. Preferences are saved only after a yes. Forget deletes the fact from semantic memory, tagged episodic notes, and stored messages.
+## Prayogshala
 
-Prompts live in `prompts/`. `system_v2.txt` is the current system prompt. Extraction and tool choice use temperature 0. A customer-facing paraphrase, when enabled, uses temperature 0.3 and top_p 0.9.
+In the JupyterLab terminal, from this repo:
 
-Every model call and tool call is appended to `logs/servicemate.jsonl`. Token counts are the local tokenizer’s counts for that call. Names and phone numbers are stripped from the log.
+```bash
+python -m pip install -r requirements-gpu.txt
+python -m pip install -r requirements.txt
+python -m pip install jupyter-server-proxy
+python -m jupyter server extension enable --sys-prefix jupyter_server_proxy
+```
 
-## Layout
+The enable line must not say `Validation failed`. Then paste `restart.py` into the terminal. When it prints `Restart scheduled`, that terminal closes. Open JupyterLab again, open a new terminal, and start the app:
 
-| Path | Role |
+```bash
+cd /workspace/conv-ai-assign1
+python -m streamlit run app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+```
+
+In the browser, take the lab URL, remove `/lab`, and add `/proxy/8501/`:
+
+`https://<your-lab-id>-8888.proxy.runpod.net/proxy/8501/`
+
+If `requirements-gpu.txt` fails because the driver is older than CUDA 13.2, install this pair instead, then install `requirements.txt`:
+
+```bash
+python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+```
+
+## Desk
+
+The page has three parts.
+
+**Desk.** Customer and Model sit side by side. The session date is today’s date on the machine running the app. Changing the customer starts that customer’s chat for today.
+
+**Chat.** A bordered transcript. Lines are **You:** and **Desk:**. While a booking is waiting, the box says nothing has been written yet.
+
+**Your message.** Type here and press Send. Reset session clears this customer’s chat for today. Saved preferences and existing rentals stay on the account.
+
+| Account | Name | Home city | Licence |
+| --- | --- | --- | --- |
+| CUST1001 | Asha Iyer | Bengaluru | valid through 2028-01-01 |
+| CUST1002 | Rohan Das | Delhi | expired 2025-06-01 |
+| CUST1003 | Neel Kapoor | Mumbai | valid through 2028-06-01 |
+| CUST1004 | Lata Shah | Hyderabad | valid through 2027-12-01 |
+
+The model list is Qwen 1.5B and Phi-3 mini. Qwen is the one to use. Phi-3 needs more memory.
+
+Try these on CUST1001. Reply `yes` or `haan` only after the desk asks. Until then nothing is booked.
+
+| You type | What happens |
 | --- | --- |
-| `app.py` | Streamlit desk |
-| `servicemate/llm.py` | Local model load and generation |
-| `servicemate/agent.py` | State, routing, ReAct loop, confirmation |
-| `servicemate/language.py` | Mixed-language canonicalizer |
-| `servicemate/tools.py` | Availability, quote, book, cancel |
-| `servicemate/memory.py` | Short-term transcript, long-term facts, forget |
-| `servicemate/db.py` | SQLite schema and synthetic accounts |
-| `prompts/` | System, few-shot, and ReAct prompts |
+| `What are your hours?` | Hours, with no model call |
+| `Book the cheapest SUV in Bengaluru from 2026-12-20 to 2026-12-22` | A quote, then a request to confirm |
+| `yes` | The reservation id. Saying yes again does not book a second car |
+| `I need a car from Bangalore. Pickup is tomorrow and return is on 12 Dec` | Dates are read from today. A past year, such as 1 Jan 2025, is refused |
+| `kal se parson tak dilli mein badi gaadi chahiye` | Hindi dates and Delhi are read, then the desk asks before booking |
+| `What do you remember about me?` | Saved preferences, or none |
+
+CUST1002 cannot book: the licence is expired. Cities served are Bengaluru, Delhi, Mumbai, and Hyderabad.

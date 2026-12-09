@@ -232,6 +232,15 @@ class Database:
         ).fetchall()
         return [dict(row) for row in rows]
 
+    def clear_session(self, session_id: str) -> None:
+        """Drop this conversation's transcript and dialogue state.
+
+        Reservations and long-term memory for the customer stay.
+        """
+        self.conn.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
+        self.conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
+        self.conn.commit()
+
     def scrub_messages(self, customer_id: str, needle: str) -> int:
         if not needle:
             return 0

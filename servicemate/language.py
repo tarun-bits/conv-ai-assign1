@@ -170,74 +170,143 @@ def _next_weekday(session: date, target: int) -> date:
     return session + timedelta(days=delta)
 
 
-def _extract_dates(text: str, tokens: list[str], session: date, enabled: bool) -> list[str]:
-    found: list[date] = []
+def _occupied(start: int, end: int, spans: list[tuple[int, int]]) -> bool:
+    return any(start < stop and end > begin for begin, stop in spans)
+
+
+def _month_day(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _extract_dates(text: str, tokens: list[str], session: date, enabled: bool) -> tuple[list[str], str | None]:
+    """Dates in the order the customer said them.
+
+    A day and month with no year uses the session year when that day is still
+    ahead. An explicit year is kept even when it is in the past. A day and
+    month that already passed this year is returned as text that still needs a year.
+    """
+    lower = text.lower()
+    marks: list[tuple[int, date]] = []
+    spans: list[tuple[int, int]] = []
+    unclear: str | None = None
+
+    def add(start: int, end: int, value: date) -> None:
+        if _occupied(start, end, spans):
+            return
+        spans.append((start, end))
+        marks.append((start, value))
+
+    def remember_unclear(start: int, end: int) -> None:
+        nonlocal unclear
+        if _occupied(start, end, spans) or unclear:
+            return
+        spans.append((start, end))
+        unclear = text[start:end].strip()
+
     for match in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
         try:
-            found.append(date(int(match.group(1)), int(match.group(2)), int(match.group(3))))
+            add(match.start(), match.end(), date(int(match.group(1)), int(match.group(2)), int(match.group(3))))
         except ValueError:
             continue
     for match in re.finditer(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", text):
         try:
-            found.append(date(int(match.group(3)), int(match.group(2)), int(match.group(1))))
+            add(match.start(), match.end(), date(int(match.group(3)), int(match.group(2)), int(match.group(1))))
         except ValueError:
             continue
-    for match in re.finditer(
-        r"\b(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\b",
-        text,
-        flags=re.I,
-    ):
+    for match in re.finditer(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s+(\d{4})\b", text, flags=re.I):
         month = MONTHS.get(match.group(2).lower())
         if not month:
             continue
-        try:
-            found.append(date(int(match.group(3)), month, int(match.group(1))))
-        except ValueError:
+        value = _month_day(int(match.group(3)), month, int(match.group(1)))
+        if value:
+            add(match.start(), match.end(), value)
+    for match in re.finditer(r"\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\s+(\d{4})\b", text, flags=re.I):
+        month = MONTHS.get(match.group(1).lower())
+        if not month:
             continue
+        value = _month_day(int(match.group(3)), month, int(match.group(2)))
+        if value:
+            add(match.start(), match.end(), value)
+    for match in re.finditer(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\b", text, flags=re.I):
+        month = MONTHS.get(match.group(2).lower())
+        if not month:
+            continue
+        value = _month_day(session.year, month, int(match.group(1)))
+        if value is None:
+            continue
+        if value >= session:
+            add(match.start(), match.end(), value)
+        else:
+            remember_unclear(match.start(), match.end())
+    for match in re.finditer(r"\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b", text, flags=re.I):
+        month = MONTHS.get(match.group(1).lower())
+        if not month:
+            continue
+        value = _month_day(session.year, month, int(match.group(2)))
+        if value is None:
+            continue
+        if value >= session:
+            add(match.start(), match.end(), value)
+        else:
+            remember_unclear(match.start(), match.end())
+
+    for start, end, value in _relative_english_dates(lower, session):
+        add(start, end, value)
     if enabled:
-        if "aaj" in tokens:
-            found.append(session)
-        if "kal" in tokens:
-            found.append(session + timedelta(days=1))
-        if "parson" in tokens or "parso" in tokens:
-            found.append(session + timedelta(days=2))
+        for token, value in (
+            ("aaj", session),
+            ("kal", session + timedelta(days=1)),
+            ("parson", session + timedelta(days=2)),
+            ("parso", session + timedelta(days=2)),
+        ):
+            if token not in tokens:
+                continue
+            found = re.search(rf"\b{token}\b", lower)
+            if found:
+                add(found.start(), found.end(), value)
         if "agle" in tokens or "next" in tokens:
             for tok in tokens:
                 if tok in WEEKDAYS and tok not in {"next"}:
-                    found.append(_next_weekday(session, WEEKDAYS[tok]))
+                    found = re.search(rf"\b{re.escape(tok)}\b", lower)
+                    if found:
+                        add(found.start(), found.end(), _next_weekday(session, WEEKDAYS[tok]))
                     break
-    # "next monday" is English and stays available when the canonicalizer is off.
     if "next" in tokens:
-        for tok in tokens:
-            if tok in {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "wed", "thu", "fri", "sat", "sun"}:
-                found.append(_next_weekday(session, WEEKDAYS[tok]))
-                break
-    found.extend(_relative_english_dates(text, session))
+        for tok in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "wed", "thu", "fri", "sat", "sun"):
+            if tok not in tokens:
+                continue
+            found = re.search(rf"\b{re.escape(tok)}\b", lower)
+            if found:
+                add(found.start(), found.end(), _next_weekday(session, WEEKDAYS[tok]))
+            break
+
+    marks.sort(key=lambda item: item[0])
     unique: list[str] = []
-    for item in found:
+    for _pos, item in marks:
         iso = item.isoformat()
         if iso not in unique:
             unique.append(iso)
-    return unique
+    return unique, unclear
 
 
-def _relative_english_dates(text: str, session: date) -> list[date]:
-    lower = text.lower()
-    marks: list[tuple[int, date]] = []
-    spans = [(match.start(), match.end()) for match in re.finditer(r"\bday after tomorrow\b", lower)]
-    for start, _end in spans:
-        marks.append((start, session + timedelta(days=2)))
+def _relative_english_dates(text: str, session: date) -> list[tuple[int, int, date]]:
+    marks: list[tuple[int, int, date]] = []
+    spans = [(match.start(), match.end()) for match in re.finditer(r"\bday after tomorrow\b", text)]
+    for start, end in spans:
+        marks.append((start, end, session + timedelta(days=2)))
 
     def inside(pos: int) -> bool:
         return any(start <= pos < end for start, end in spans)
 
-    for match in re.finditer(r"\btomorrow\b", lower):
+    for match in re.finditer(r"\btomorrow\b", text):
         if not inside(match.start()):
-            marks.append((match.start(), session + timedelta(days=1)))
-    for match in re.finditer(r"\btoday\b", lower):
-        marks.append((match.start(), session))
-    marks.sort(key=lambda item: item[0])
-    return [item[1] for item in marks]
+            marks.append((match.start(), match.end(), session + timedelta(days=1)))
+    for match in re.finditer(r"\btoday\b", text):
+        marks.append((match.start(), match.end(), session))
+    return marks
 
 
 def _city(tokens: list[str], enabled: bool) -> str | None:
@@ -412,7 +481,7 @@ def analyze(text: str, session_date: date, *, enabled: bool = True) -> Understan
     else:
         language = "en"
 
-    dates = _extract_dates(mapped, latin_tokens, session_date, enabled)
+    dates, unclear_date = _extract_dates(mapped, latin_tokens, session_date, enabled)
     slots: dict[str, str] = {}
     city = _city(latin_tokens, enabled)
     if city:
@@ -428,6 +497,8 @@ def analyze(text: str, session_date: date, *, enabled: bool = True) -> Understan
         slots["pickup_date"] = dates[0]
         if len(dates) > 1:
             slots["return_date"] = dates[1]
+    if unclear_date and "return_date" not in slots:
+        slots["unclear_date"] = unclear_date
     ids = re.findall(r"\bRES\d+\b", raw.upper())
     if ids:
         slots["reservation_id"] = ids[0]

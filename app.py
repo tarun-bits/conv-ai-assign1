@@ -96,6 +96,14 @@ def snapshot(settings: Settings, session_id: str) -> dict:
         db.close()
 
 
+def reset_session(settings: Settings, session_id: str) -> None:
+    db = open_database(settings.db_path)
+    try:
+        db.clear_session(session_id)
+    finally:
+        db.close()
+
+
 def main() -> None:
     st.set_page_config(page_title="ServiceMate", layout="centered", initial_sidebar_state="collapsed")
     st.markdown(PLAIN, unsafe_allow_html=True)
@@ -144,7 +152,16 @@ def main() -> None:
     if st.session_state.pop("_clear_draft", False):
         st.session_state["draft"] = ""
     typed = st.text_input("Message", key="draft", label_visibility="collapsed")
-    if st.button("Send") and typed.strip():
+    send_col, reset_col = st.columns(2)
+    with send_col:
+        send_clicked = st.button("Send", use_container_width=True)
+    with reset_col:
+        reset_clicked = st.button("Reset session", use_container_width=True)
+    if reset_clicked:
+        reset_session(settings, session_id)
+        st.session_state["_clear_draft"] = True
+        st.rerun()
+    if send_clicked and typed.strip():
         with st.spinner("Waiting for the model..."):
             try:
                 send(settings, customer_id, session_id, date_iso, typed.strip())

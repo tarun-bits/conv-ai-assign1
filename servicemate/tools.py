@@ -16,6 +16,7 @@ from servicemate.phrases import (
     NOT_OWNER,
     OVERLAP,
     PAST_DATE,
+    RETURN_PAST,
     SAME_DAY,
 )
 
@@ -54,10 +55,12 @@ def booking_block_reason(
         today = parse_date(session_date)
     except ValueError:
         return "Those dates are not valid."
-    if end <= start:
-        return DATE_ORDER
     if start < today:
         return PAST_DATE
+    if end < today:
+        return f"{RETURN_PAST} ({ret})"
+    if end <= start:
+        return DATE_ORDER
     car_id = resolve_car_id(db, car_id)
     car = db.car(car_id)
     if car is None:

@@ -58,6 +58,7 @@ from servicemate.phrases import (
     OOS,
     OVERLAP,
     PAST_DATE,
+    RETURN_PAST,
     PAST_HEADER,
     PREFERENCE_KEPT,
     QUOTE_HEADER,
@@ -173,6 +174,14 @@ class Dialogue:
             return self._finish(understood["intent"], code, reply, understood=understood)
         known = dict(self.state.get("slots") or {})
         known.update({key: value for key, value in (understood.get("slots") or {}).items() if value})
+        unclear = (understood.get("slots") or {}).get("unclear_date")
+        if unclear and understood["intent"] in {"book", "quote", "availability", "multi"} and not known.get("return_date"):
+            for key, value in (understood.get("slots") or {}).items():
+                if value and key != "unclear_date":
+                    self.state["slots"][key] = value
+            self.route_used = "workflow"
+            reply = f"Which year is {unclear}?"
+            return self._finish(understood["intent"], code, reply, understood=understood)
         missing = _missing_for(understood["intent"], known)
         needs_model = understood["confidence"] < 0.75 or (
             understood["intent"] in AGENT_INTENTS and not missing
@@ -301,10 +310,12 @@ class Dialogue:
             today = parse_date(self.session_date)
         except ValueError:
             return "Those dates are not valid."
-        if end <= start:
-            return DATE_ORDER + "."
         if start < today:
             return PAST_DATE + "."
+        if end < today:
+            return f"{RETURN_PAST} ({ret})."
+        if end <= start:
+            return DATE_ORDER + "."
         return None
 
     def _workflow(self, intent: str) -> str:

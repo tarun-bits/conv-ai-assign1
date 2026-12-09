@@ -147,6 +147,8 @@ def merge_understanding(model_obj: dict | None, code_obj: dict) -> dict:
             subintents = list(model_obj["subintents"])
         model_slots = model_obj.get("slots") if isinstance(model_obj.get("slots"), dict) else {}
         for key, value in model_slots.items():
+            if key in {"pickup_date", "return_date"} and slots.get(key):
+                continue
             if _slot_acceptable(key, value):
                 slots[key] = str(value) if key != "confidence" else value
         if isinstance(model_obj.get("confidence"), (int, float)):
