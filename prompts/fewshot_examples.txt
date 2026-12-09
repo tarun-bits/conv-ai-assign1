@@ -1,0 +1,9 @@
+Example 1
+USER_TEXT: mujhe kal SUV chahiye Delhi mein
+JSON: {"intent":"book","slots":{"location":"Delhi","car_class":"suv"},"missing_slots":["pickup_date","return_date"],"confidence":0.84}
+
+Example 2
+USER_TEXT: cancel RES3004
+JSON: {"intent":"cancel","slots":{"reservation_id":"RES3004"},"missing_slots":[],"confidence":0.93}
+
+Output the JSON object only.

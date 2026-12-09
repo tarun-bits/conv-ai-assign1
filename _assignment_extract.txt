@@ -1,0 +1,392 @@
+﻿
+BIRLA INSTITUTE OF TECHNOLOGY & SCIENCE, PILANI
+WORK INTEGRATED LEARNING PROGRAMMES
+Conversational AI — Group Assignment 1
+ServiceMate: A Tool-Using Conversational Agent with Memory
+AIMLCZG521 • Student Instructions
+Guidelines
+Follow the project requirements, cite your sources, acknowledge AI assistance, and label diagrams and results.
+Define and justify suitable evaluation metrics based on your application’s requirements.
+Explain your chosen deployment techniques, how they work, and the reasoning and trade-offs behind your design decisions. If you use built-in APIs or pre-trained pipelines, explain how they work and why they suit your application.
+Make all experiments reproducible. Document model identifiers, quantization settings, inference frameworks, batch sizes, test workloads, library versions, and measurement procedures. Repeat measurements where appropriate.
+Clearly label and explain all figures, tables, architecture diagrams, workflow diagrams, and evaluation results.
+All group members are expected to contribute equally. Students in the same group may receive different marks based on their individual contributions.
+Use BITS Prayogshala for development and testing. Add screenshots in reports for verification.
+1. Assignment at a glance
+Item
+Requirement
+Assessment
+EC-1 Assignment 1; one integrated project per team; 10 marks
+Group size
+4 students; one team leader handles coordination and upload
+Duration
+Starts at 14/11/2026, 11:59 PM. Closes on 28/11/2026, 11:59 PM
+Submission
+One ZIP file uploaded on the LMS portal by one team member (email submissions are not accepted)
+Required outcome
+Working assistant in a GitHub repository, test data, unedited log file, PDF report with contribution matrix, and a demo video
+Goal. Design, build and test ServiceMate, a chat assistant for a customer service desk. ServiceMate should understand what the customer wants, carry out the request using tools (for example, booking a slot), and remember the customer the next time they come back. A chatbot that only talks, or one that describes actions without actually performing them, does not meet the brief.
+This assignment sets out what ServiceMate must achieve and the minimum evidence expected. How you build it is up to your team: choose your own methods, models, libraries and designs, apply what you have learned in the course and beyond, and justify each choice with reasons and results.
+2. Team formation and accountability
+Team. Each team has four members. One member acts as team leader for coordination and uploading; the leader role carries no extra marks. The team builds one integrated assistant, not four separate mini-projects.
+Contribution. Each member must own at least one working part of the code and one testing or evaluation activity, and must review one other member’s work. The report must include a contribution matrix (Section 7) showing who did what, with links to their commits. Any member may be asked to explain both their own code and the overall design.
+3. Topics covered
+Session
+Topic
+Used in
+1
+Chatbots vs agents; agent lifecycle (understand → plan → act → respond); tokens
+Task 1
+2
+LLM basics; prompting (zero-shot, few-shot, step-by-step); structured (JSON) outputs and checks; temperature
+Task 2
+3
+Conversation state; token budget; workflow vs router vs agent; model choice, routing, latency, cost, reliability
+Tasks 1, 3, 4, 5
+4
+Tool / function calling; ReAct (think → act → observe)
+Task 3
+5
+Short-term, long-term, episodic and semantic memory; personalization; privacy
+Task 4
+4. Problem statement
+A company runs a customer service desk. Today it uses a simple FAQ chatbot that can only answer fixed questions. Customers complain that:
+they have to repeat the same details again and again,
+the bot says a booking is done when nothing was actually booked, and
+it does not remember them when they come back.
+The company wants a smarter assistant. Your team will build ServiceMate for the domain assigned to you (Section 5). At a minimum, ServiceMate must be able to:
+Understand the customer’s request and pick out the key details (for example, date, time, item ID). If a detail is missing, it should ask for it.
+Act by calling tools that read or update a small database. Before changing anything (booking, cancelling), it must ask the customer to confirm.
+Handle multi-step requests using a ReAct loop (think → act → observe → repeat), for example: check availability → book → confirm.
+Remember the customer across sessions: preferences and past requests. It should update facts that change and forget a fact when the customer asks.
+Respond safely: politely refuse out-of-scope requests and never make up results when a tool fails.
+Beyond these, you may add any capability that makes sense for your domain. Use only made-up (synthetic) customer data. No real personal data.
+5. Variant allocation
+Each team works on one variant (V01–V40). Your variant fixes two things: your domain and your special challenge (Task 6). All other settings, such as memory window sizes, context budget and workload assumptions, are yours to choose and justify.
+5.1 Domains
+The example tools are only a starting point. Design the tools, data and conversation flows your domain actually needs.
+No.
+Domain
+Example tools
+1
+Office facilities desk
+Check room availability, book room, raise maintenance ticket
+2
+Appliance repair service
+Check warranty, book technician visit, cancel visit
+3
+Apartment society helpdesk
+Book clubhouse, check dues, raise complaint
+4
+Library services
+Search book, reserve book, check fines
+5
+Car rental
+Check car availability, make reservation, cancel reservation
+6
+Pet grooming centre
+Check slots, book grooming, cancel booking
+7
+Electricity customer service
+Check bill, check outage by area, submit meter reading
+8
+Gym membership
+View class schedule, book class, freeze membership
+5.2 Special challenges
+No.
+Challenge
+What ServiceMate must handle
+1
+Small context window
+The whole prompt, including 400 tokens kept for the reply, must fit in 3,000 tokens. Show what gets cut each turn.
+2
+Mixed-language customers
+At least 30% of your test cases are in mixed language (for example, Hinglish). Compare token cost and accuracy against English versions.
+3
+Shared family account
+Two people use one account. Keep shared facts (address, plan) apart from each person’s private facts and history.
+4
+Unreliable back-end
+Tools fail about 20% of the time at random. Retry with a short wait, stop calling a tool after 3 failures in a row, and tell the customer honestly.
+5
+Changing rules
+Some rules have an old and a new version from a given date (for example, a new cancellation fee). Answers must use the rule valid on the session date.
+5.3 Variant table
+Find your row.
+Group #
+Variant
+Domain
+Special challenge
+108
+V01
+Office facilities desk
+1. Small context window
+109
+V02
+Office facilities desk
+2. Mixed-language customers
+110
+V03
+Office facilities desk
+3. Shared family account
+111
+V04
+Office facilities desk
+4. Unreliable back-end
+112
+V05
+Office facilities desk
+5. Changing rules
+113
+V06
+Appliance repair service
+1. Small context window
+114
+V07
+Appliance repair service
+2. Mixed-language customers
+115
+V08
+Appliance repair service
+3. Shared family account
+116
+V09
+Appliance repair service
+4. Unreliable back-end
+117
+V10
+Appliance repair service
+5. Changing rules
+118
+V11
+Apartment society helpdesk
+1. Small context window
+119
+V12
+Apartment society helpdesk
+2. Mixed-language customers
+120
+V13
+Apartment society helpdesk
+3. Shared family account
+121
+V14
+Apartment society helpdesk
+4. Unreliable back-end
+122
+V15
+Apartment society helpdesk
+5. Changing rules
+123
+V16
+Library services
+1. Small context window
+124
+V17
+Library services
+2. Mixed-language customers
+125
+V18
+Library services
+3. Shared family account
+126
+V19
+Library services
+4. Unreliable back-end
+127
+V20
+Library services
+5. Changing rules
+128
+V21
+Car rental
+1. Small context window
+129
+V22
+Car rental
+2. Mixed-language customers
+130
+V23
+Car rental
+3. Shared family account
+131
+V24
+Car rental
+4. Unreliable back-end
+132
+V25
+Car rental
+5. Changing rules
+133
+V26
+Pet grooming centre
+1. Small context window
+134
+V27
+Pet grooming centre
+2. Mixed-language customers
+135
+V28
+Pet grooming centre
+3. Shared family account
+136
+V29
+Pet grooming centre
+4. Unreliable back-end
+138
+V30
+Pet grooming centre
+5. Changing rules
+139
+V31
+Electricity customer service
+1. Small context window
+140
+V32
+Electricity customer service
+2. Mixed-language customers
+141
+V33
+Electricity customer service
+3. Shared family account
+142
+V34
+Electricity customer service
+4. Unreliable back-end
+137
+V35
+Gym Membership
+1. Small context window
+6. Tasks and assessment (10 marks)
+There are eight tasks, worth 10 marks in total. Tasks 1–7 are marked on shared team evidence (8.5 marks); Task 8 is marked individually for each student (1.5 marks). Marks are given for each task as a whole; the lettered parts describe what the task must include.
+The tasks describe what you must show, not how to build it. The choice of techniques, tools, models, libraries, metrics and designs is yours; no options are prescribed. Marks reward sound, well-justified choices backed by your own results, not a particular method.
+Before you start: design a test plan and test data for your domain, and keep them fixed for your final runs. Your plan must include at least 30 test cases in total, and must cover:
+requests with missing details, requests with more than one ask, and out-of-scope requests;
+multi-step tasks, each with the expected end state of your data;
+records that should be refused by a business rule;
+a returning customer across at least three sessions on different dates, including facts that change, forget requests and important past events.
+Decide how many cases of each kind you need, and justify in the report why your plan gives good coverage.
+Keep a log: record every LLM call and tool call in a log file, in a format you choose. Decide what it must capture so that every number in your report can be traced back to it. Your report numbers must come from this log.
+Task 1 — Design (1 mark)
+1(a) Service description. Write a short description of your service desk: who the users are, the 3 main things ServiceMate will do, and what it must never do.
+1(b) Architecture. Draw an architecture diagram showing the user interface, conversation manager, LLM, tools, database, conversation state and memory stores. Label it with your actual file or function names, and briefly explain the main design choices you made and the alternatives you rejected.
+1(c) Choosing the right pattern. Pick a representative set of customer requests from your domain. For each, decide which orchestration pattern fits best and explain your reasoning. At least one should not need an agent.
+1(d) Agent lifecycle. For requests you choose, including at least one multi-step request, show the full agent lifecycle with real output from your system: understand → plan → act (tool call) → observe → respond, with the tokens used at each step.
+Task 2 — Prompting and structured output (1.5 marks)
+2(a) System prompt. Design a system prompt for your assistant. Keep it in a separate file. Improve it at least once and show, with numbers, what changed and why.
+2(b) Structured output and prompting methods. Design a structured output format that captures what your assistant needs to understand from each turn. Choose at least two prompting approaches and compare them on your test cases. Choose suitable metrics, justify them, and report results separately for the harder cases (missing details, more than one request).
+2(c) Checking and recovery. Check model outputs in code before they are used, for both format and business rules relevant to your domain. Design your own recovery strategy for outputs that fail the checks and report how well it works.
+2(d) Generation settings. Choose which generation settings to experiment with for different kinds of turns in your assistant. Explain the settings you chose and the evidence behind them.
+Task 3 — Tools and ReAct (2 marks)
+3(a) Tools and safety checks. Design the tools your domain needs, including some that change data, each with a clear input definition. Validate tool inputs in code, including that the record belongs to the current customer. Ask the customer to confirm before any change, and make sure a repeated request cannot cause a duplicate change. Explain how you achieved this.
+3(b) ReAct loop. Build your own ReAct-style loop (think → act → observe → repeat) with sensible stopping rules. When a tool returns an error, the loop should adapt its plan rather than repeat the same call. Show tasks that need several dependent tool calls.
+3(c) Comparison with a baseline. Choose a simpler baseline of your own and compare it with your ReAct loop on your multi-step test cases. Choose and justify your metrics, and explain at least one case where each approach did better or worse.
+3(d) Failures and restart. Identify the failures most likely in your domain and test them. Also show that an interrupted task can continue from saved state after a restart. ServiceMate must never claim success that did not happen.
+Task 4 — Conversation state and memory (2 marks)
+4(a) Conversation state. Design a conversation state that is kept outside the LLM. Show how it changes across turns and explain your design.
+4(b) Short-term memory. Compare at least two short-term memory strategies of your choice on your first session, and justify any settings you use (such as window size). Measure token use and what each strategy forgets, and explain which you would use and why.
+4(c) Long-term memory. Design your own long-term memory: what to store, how to store it, and how to retrieve and rank it when needed. Justify your design and test at least one alternative choice. Run each later session as a fresh program start on its own date. Show a changed fact replacing the old one, and a forgotten fact removed everywhere it was stored.
+4(d) Privacy. Decide and explain your privacy rules. At a minimum: ask before saving personal preferences, answer “What do you remember about me?” truthfully, keep each customer’s data separate, and keep personal details out of the log.
+4(e) Token budget. Set and justify a context budget for your assistant, and show how the prompt is shared between its parts. Design a strategy for what to keep or cut when space runs short, and compare it with at least one alternative.
+Task 5 — Model, cost and reliability (0.75 marks)
+5(a) Model comparison. Compare at least two LLMs of your choice on your test cases. Choose and justify the quality, speed and cost measures you report, and recommend one.
+5(b) Optimisation. Apply at least one optimisation of your choice to reduce cost or response time without losing quality. Measure its effect.
+5(c) Monthly cost. Estimate the monthly cost for a daily workload you assume and justify, before and after your optimisation, using measured tokens. State your assumptions.
+Task 6 — Special challenge and own improvement (0.5 marks)
+Build your team’s special challenge from your variant (Section 5.2). It must change your code, not just your prompt. Test it, including at least one edge case. Report expected versus actual results and one design decision the challenge forced you to make.
+In addition, add one improvement of your own choice that goes beyond this brief, drawing on the course topics or your own learning. Explain why you chose it and show its effect.
+Task 7 — Report (0.75 marks)
+A report of at most 10 pages (plus appendices) covering Tasks 1–6, with results taken from your log.
+7(a) Response quality. Evaluate the quality of a sample of replies from your final system using criteria, a scale and a sample size you define and justify, and summarise the results.
+7(b) Failure analysis and lessons learned. Explain the most important failures you found: what went wrong, at which step, and how you fixed it, with log lines or output as proof. Close with what you would do differently and how you would extend the system next.
+7(c) Evidence appendix. Add screenshots or console output for the scenarios that best show your assistant’s key capabilities. Choose them yourselves, but they must include: confirmation before a change, recovery from a failure, and memory after a restart.
+Task 8 — Demo video and individual contribution (1.5 marks, awarded individually)
+Record one 12–20 minute video (Microsoft Stream, with working faculty access). Start with the application launching, then show the scenarios from your evidence appendix (Task 7(c)) across the recording. Each student gets an equal share of the time; for example, in a 16-minute video with two minutes of shared introduction and wrap-up, each student has about three and a half minutes.
+In their share, each student must:
+point to their own commits or pull requests in the GitHub repository;
+explain one design decision they made;
+run their component or a test for it;
+describe a technical problem they solved.
+Each student is marked on their own share of the video, together with the evidence for their row in the contribution matrix (Section 7).
+7. Submission package
+Upload one ZIP file named <BITS_ID>_V<variant>_MP1.zip (BITS ID of the team member who uploads it) on the LMS portal by the due date. The ZIP must contain the PDF report and a copy of the repository at the assignment-1 tag. The submission package has four parts:
+GitHub repository — runnable source code, test plan and test data, the unedited log file from your final runs, dependency files, and a README.md with setup and run commands. Tag the final version assignment-1, give faculty access, and keep a readable commit history. If configuration is needed, include a .env.example with placeholders instead of real keys.
+Technical report (PDF) — report.pdf, at most 10 pages plus appendices, with the variant calculation, Tasks 1–7, test results, the evidence appendix and known limitations. Include the GitHub and video links on the first page.
+Contribution matrix — a table in the report with one row per student: BITS ID, the part they owned, files or functions, links to their commits or pull requests, and the timestamps of their part of the video. Contribution is judged by the substance of the work and the evidence behind it.
+Demo video — one 12–20 minute recording (Microsoft Stream) with working faculty access, as described in Task 8. Put the link on the first page of the report.
+Disclose meaningful AI assistance in the report. Every student must be able to explain and reproduce the work they claim. Keep credentials and private data out of the repository, report and video.
+8. Marking rubric (10 marks)
+Task
+Criterion
+Marks
+Full credit
+Partial
+Little or none
+1
+Design
+1
+Diagram matches the code; design choices and alternatives explained; well-reasoned pattern choices; lifecycle shown with real output and tokens
+Diagram is generic or lifecycle not from real runs
+No diagram, or design not linked to the system
+2
+Prompting and structured output
+1.5
+Prompt improved with evidence; at least two approaches compared on justified metrics; checks and recovery work; settings chosen from evidence
+Only one approach tried, or choices not justified
+No structured output or no test results
+3
+Tools and ReAct
+2
+Well-designed, checked tools; no duplicate changes; ReAct loop adapts to errors; meaningful baseline comparison; domain-relevant failures and restart handled
+Tools work but comparison, failures or restart missing
+Actions only described, not executed
+4
+Conversation state and memory
+2
+Own memory design justified and compared with alternatives; correct across sessions on different dates; forget removes everything; privacy rules and token budget strategy shown
+Memory works but design not justified, forget leaks, or budget missing
+Memory lost after restart
+5
+Model, cost and reliability
+0.75
+Models compared on justified measures; optimisation measured; cost before and after from the log
+Cost based on guesses, or no optimisation
+One model only, no cost
+6
+Special challenge and own improvement
+0.5
+Code-level solution, tested including an edge case; own improvement well-motivated and its effect shown
+Partly working
+Wrong or missing challenge
+7
+Report
+0.75
+Numbers match the log; quality evaluated on justified criteria; failures and lessons learned explained with proof; chosen scenarios, including the three required ones, shown in the appendix
+Some items missing
+No evidence
+8
+Demo video and individual contribution (individual)
+1.5
+Student’s commits show a substantial part of the work; their contribution-matrix row points to the evidence; in their share of the video they run their own work, explain a design decision and a problem they solved
+Contribution is small, or the explanation or demo of their own part is incomplete
+Does not appear in the video, or no commits of their own
+
+Total
+10
+Tasks 1–7 (8.5 marks) are marked on shared team evidence; Task 8 (1.5 marks) is marked for each student individually.
+
+
+9. Rules and final checks
+Rules
+Use any programming language, as long as the README makes your work fully reproducible. Any LLM, hosted or local, is allowed. You may use any libraries that help, as long as you explain what they do.
+Frameworks are allowed, but if you use one for the ReAct loop or memory, explain how it works and show your own logic.
+All results must come from running your own code. Copying from other teams gets zero.
+Before you submit, check that:
+the variant calculation with all four BITS IDs is on the first page of the report;
+the test plan covers every category listed in Section 6;
+memory still works after restarting the program, and forgotten facts do not come back;
+the log file is included and unedited, and the report numbers match it;
+the assignment-1 tag exists, faculty have access to the repository, and the README commands work;
+the video link opens for faculty and every member appears in it;
+the ZIP is named correctly and opens without errors.
+
