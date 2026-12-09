@@ -1,0 +1,12 @@
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Calibri, Arial", "fontSize": "18px", "primaryColor": "#e8f1fb", "primaryTextColor": "#1a1a1a", "primaryBorderColor": "#1f4e79", "lineColor": "#1f4e79"}}}%%
+flowchart TB
+    msg["Customer asks to book"]
+    understand["Read the message and fill the slots"]
+    avail["Check which cars are free"]
+    quote["Ask for a price"]
+    retry["If that quote fails, price a different car"]
+    ask["Tell them the price and say it is not booked yet"]
+    yes["They say yes"]
+    write["Write the reservation and give the id"]
+
+    msg --> understand --> avail --> quote --> retry --> ask --> yes --> write

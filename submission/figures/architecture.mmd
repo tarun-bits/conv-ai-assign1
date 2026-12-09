@@ -1,0 +1,35 @@
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Calibri, Arial", "fontSize": "18px", "primaryColor": "#e8f1fb", "primaryTextColor": "#1a1a1a", "primaryBorderColor": "#1f4e79", "lineColor": "#1f4e79", "secondaryColor": "#e7f4ee", "tertiaryColor": "#f8f1e7"}}}%%
+flowchart TB
+    browser["Customer in the browser"]
+    app["app.py Streamlit desk"]
+    cli["CLI one turn"]
+    dialogue["Dialogue.handle in agent.py"]
+    language["language.analyze"]
+    route{"Which path"}
+    workflow["Workflow: hours, list, availability, memory"]
+    confirm["Confirm: yes or no"]
+    react["ReAct loop"]
+    baseline["Baseline plan in policy.py"]
+    llm["Local model in llm.py. Qwen or Phi-3, for reading the turn and for ReAct"]
+    gateway["ToolGateway in tools.py"]
+    state["Session state in SQLite"]
+    memory["Preferences and past events"]
+    rentals["Cars and reservations"]
+    logfile["Redacted JSONL log"]
+
+    browser --> app --> dialogue
+    cli --> dialogue
+    dialogue --> language --> route
+    route --> workflow
+    route --> confirm
+    route --> react
+    route --> baseline
+    react --> llm
+    workflow --> gateway
+    confirm --> gateway
+    react --> gateway
+    baseline --> gateway
+    gateway --> rentals
+    dialogue --> state
+    dialogue --> memory
+    dialogue --> logfile

@@ -66,7 +66,7 @@ from servicemate.phrases import (
     WHICH_RES,
 )
 from servicemate.policy import baseline_plan
-from servicemate.tools import ToolGateway, booking_block_reason, resolve_car_id
+from servicemate.tools import ToolGateway, _dates_overlap, booking_block_reason, resolve_car_id
 from servicemate.validate import check_extract, is_business, merge_understanding, parse_json_object
 
 ACTIONS = {
@@ -141,6 +141,7 @@ class Dialogue:
         self.state["turn"] = int(self.state.get("turn", 0)) + 1
         self.db.add_message(self.state["session_id"], "user", text, self.state["turn"])
         code = analyze(text, parse_date(self.session_date), enabled=self.settings.language_enabled)
+        self._code_intent = code.intent
         if self.state.get("pending_action") and code.yes_no in {"yes", "no"}:
             self.route_used = "confirm"
             reply = self._resolve_pending(code.yes_no)
@@ -278,6 +279,9 @@ class Dialogue:
         if block and intent in {"book", "availability", "quote", "multi"}:
             self.route_used = "workflow"
             return f"{block} {NOTHING_BOOKED}."
+        if self._wants_booking(intent) and self._has_date_overlap():
+            self.route_used = "workflow"
+            return f"You {OVERLAP}. {NOTHING_BOOKED}."
         mode = self.settings.orchestrator
         if intent == "out_of_scope":
             self.route_used = "workflow"
@@ -292,6 +296,29 @@ class Dialogue:
             return self._baseline(intent)
         self.route_used = "react"
         return self._react(intent)
+
+    def _wants_booking(self, intent: str) -> bool:
+        if intent == "book" or getattr(self, "_code_intent", "") == "book":
+            return True
+        return intent == "multi" and "book" in (self.state.get("subintents") or [])
+
+    def _has_date_overlap(self) -> bool:
+        slots = self.state["slots"]
+        pickup = slots.get("pickup_date")
+        ret = slots.get("return_date")
+        if not pickup or not ret:
+            return False
+        rows = self.db.conn.execute(
+            """
+            SELECT pickup_date, return_date FROM reservations
+            WHERE customer_id=? AND status='confirmed'
+            """,
+            (self.customer_id,),
+        ).fetchall()
+        for row in rows:
+            if _dates_overlap(pickup, ret, row["pickup_date"], row["return_date"]):
+                return True
+        return False
 
     def _licence_blocks_new_rental(self) -> bool:
         customer = self.db.customer(self.customer_id)
@@ -455,6 +482,9 @@ class Dialogue:
                         self.session_date,
                     )
                 if blocked:
+                    if blocked == OVERLAP:
+                        self.trace.append({"phase": "observe", "tool": name, "ok": False, "error_code": "overlapping_reservation"})
+                        return f"You {OVERLAP}. {NOTHING_BOOKED}."
                     observations.append(
                         {
                             "tool": name,
