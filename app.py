@@ -30,6 +30,8 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"]
 }
 [data-testid="stToolbar"], footer, #MainMenu { display: none; }
 .block-container { padding-top: 1.2rem; max-width: 880px; }
+.stApp h1 { font-size: 1.6rem !important; margin-bottom: 0.4rem; }
+.stApp h2, .stApp h3 { font-size: 1.05rem !important; font-weight: 600; margin-bottom: 0.25rem; }
 div[data-testid="stVerticalBlockBorderWrapper"] {
   border: 1px solid #222 !important;
   border-radius: 0 !important;
@@ -98,7 +100,6 @@ def main() -> None:
     st.set_page_config(page_title="ServiceMate", layout="centered", initial_sidebar_state="collapsed")
     st.markdown(PLAIN, unsafe_allow_html=True)
     st.title("ServiceMate")
-    st.write("Car rental desk. Group 129, variant V22.")
 
     probe = Settings.from_env()
     db = open_database(probe.db_path)
@@ -109,14 +110,18 @@ def main() -> None:
         row["customer_id"]: f"{row['customer_id']} {row['display_name']}"
         for row in accounts
     }
-    customer_id = st.selectbox("Customer", list(labels), format_func=lambda key: labels[key])
-    model_id = st.selectbox(
-        "Model",
-        [
-            "Qwen/Qwen2.5-1.5B-Instruct",
-            "microsoft/Phi-3-mini-4k-instruct",
-        ],
-    )
+    st.subheader("Desk")
+    left, right = st.columns(2)
+    with left:
+        customer_id = st.selectbox("Customer", list(labels), format_func=lambda key: labels[key])
+    with right:
+        model_id = st.selectbox(
+            "Model",
+            [
+                "Qwen/Qwen2.5-1.5B-Instruct",
+                "microsoft/Phi-3-mini-4k-instruct",
+            ],
+        )
     session_date = date.today()
     date_iso = session_date.isoformat()
     session_id = f"{customer_id}|{date_iso}|desk"
@@ -125,16 +130,20 @@ def main() -> None:
     settings = settings_for(model_id)
     view = snapshot(settings, session_id)
 
-    if view["pending"]:
-        st.write("Waiting for yes or no. Nothing has been written yet.")
+    st.subheader("Chat")
+    with st.container(border=True):
+        if view["pending"]:
+            st.write("Waiting for yes or no. Nothing has been written yet.")
+        if not view["messages"]:
+            st.write("No messages yet.")
+        for message in view["messages"]:
+            who = "You" if message["role"] == "user" else "Desk"
+            st.write(f"**{who}:** {message['content']}")
 
-    for message in view["messages"]:
-        who = "You" if message["role"] == "user" else "Desk"
-        st.write(f"{who}: {message['content']}")
-
+    st.subheader("Your message")
     if st.session_state.pop("_clear_draft", False):
         st.session_state["draft"] = ""
-    typed = st.text_input("Message", key="draft")
+    typed = st.text_input("Message", key="draft", label_visibility="collapsed")
     if st.button("Send") and typed.strip():
         with st.spinner("Waiting for the model..."):
             try:
