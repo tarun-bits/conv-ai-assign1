@@ -15,10 +15,13 @@ Use the conda environment `python312-seml` (Python 3.12).
 ```powershell
 conda activate python312-seml
 cd C:\Users\tarun\Documents\mtech\sem3\assignment\convai\conv-ai-assign1
+pip install -r requirements-cpu.txt
 pip install -r requirements.txt
 copy .env.example .env
 streamlit run app.py
 ```
+
+On a machine with an NVIDIA GPU, install `requirements-gpu.txt` instead of `requirements-cpu.txt`. The model loads on CUDA when that PyTorch build can see the GPU. A `+cpu` wheel cannot.
 
 The first reply downloads the model weights (about 3 GB for Qwen 1.5B, about 7 GB for Phi-3 mini) into the Hugging Face cache. Later replies reuse the loaded weights. On a CPU, a reply can take a minute.
 
