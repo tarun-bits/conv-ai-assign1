@@ -25,6 +25,34 @@ python -m servicemate turn --customer CUST1001 --session demo --date 2026-12-10 
 
 `python -m servicemate seed --reset` restores the four accounts and removes bookings made during testing.
 
+## Test plan and the evaluation log
+
+The 37+ fixed cases are in `eval/cases.py`. `python -m servicemate eval` runs them: each case on a fresh copy of the database, each returning-customer session and each restart in a new Python process on its own date. Every expectation (reply text, pending flag, tools, database end state, memory) is checked.
+
+Quick check with the rule-based fake model (seconds, no download, not a model result):
+
+```bash
+python -m pytest -q tests
+python -m servicemate eval --llm fake --run-id smoke --log logs/smoke.jsonl
+```
+
+Real run for the report (Qwen, on Prayogshala GPU):
+
+```bash
+python -m servicemate eval --run-id main --log logs/final.jsonl
+python -m servicemate.report_tables --log logs/final.jsonl --lifecycle BOOK-EN
+```
+
+Model extraction alone, scored against the hand-written answers in `eval/extract_gold.py` (for comparing prompts, prompting methods, temperature and models):
+
+```bash
+python -m servicemate extract-eval --run-id x-v2-fewshot --log logs/final.jsonl
+```
+
+The full list of runs for the report is in `submission/HOW_TO_COMPLETE.md`.
+
+Each run appends to the log under its `--run-id`, and `eval/output/summary.json` keeps one summary per run. The log lines `run_start`, `llm`, `tool`, `turn`, `turn_check`, `case_result` and `run_end` carry `run_id`, `case_id` and `turn_no`, so every report number can be traced to the lines it came from. Do not edit the log by hand.
+
 ## Prayogshala
 
 In the JupyterLab terminal, from this repo:

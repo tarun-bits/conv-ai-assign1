@@ -15,9 +15,10 @@ VARIANT = "V22"
 DOMAIN = "car_rental"
 SPECIAL_CHALLENGE = "mixed_language"
 
-# Context budget for the prompt sent to the model, not counting the reply reserve.
-# Justified in README: v2 system prompt, canonicalizer hints, state and a short
-# history fit with room left for a reply. This is our choice, not variant 1.
+# Context budget in tokens of the model that runs (servicemate/tokens.py),
+# including the reply reserve. v2 system prompt, state, memory and a short
+# history fit with room left for a reply, and it stays under Phi-3's 4k window.
+# This is our choice, not the small-window challenge of other variants.
 CONTEXT_BUDGET = 3200
 REPLY_RESERVE = 500
 SYSTEM_TOKEN_CAP = 900
@@ -73,7 +74,13 @@ class Settings:
     short_term: str = "summary"
     memory_ranker: str = "similarity"
     budget_strategy: str = "drop_history_first"
-    paraphrase: str = "off"
+    # Prompt budget in tokens of the model that runs. CLI --context-budget
+    # lowers it for the Task 4(e) test of what each strategy cuts.
+    context_budget: int = CONTEXT_BUDGET
+    # Task 2(d): override temperature/top_p for extract, react and repair.
+    # None keeps the per-purpose values in GENERATION.
+    temperature: float | None = None
+    top_p: float | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -94,7 +101,7 @@ class Settings:
         data.short_term = os.getenv("SERVICEMATE_SHORT_TERM", data.short_term)
         data.memory_ranker = os.getenv("SERVICEMATE_MEMORY_RANKER", data.memory_ranker)
         data.budget_strategy = os.getenv("SERVICEMATE_BUDGET_STRATEGY", data.budget_strategy)
-        data.paraphrase = os.getenv("SERVICEMATE_PARAPHRASE", data.paraphrase)
+        data.context_budget = int(os.getenv("SERVICEMATE_CONTEXT_BUDGET", data.context_budget))
         return data
 
     @property

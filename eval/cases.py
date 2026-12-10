@@ -1,6 +1,7 @@
 """Fixed ServiceMate test data for group 129 / V22.
 
-13 of 37 cases are mixed language (35%). Categories required by the brief
+See the counts at the end of this file (MIXED_SHARE). "pair" names the
+same request in the other language, for the English vs mixed comparison. Categories required by the brief
 are tagged on each case. Do not edit this list between the final runs.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 CASES = [
     {
         "id": "MISS-EN",
+        "pair": "MISS-HI",
         "category": "missing_details",
         "language": "en",
         "customer_id": "CUST1001",
@@ -17,6 +19,7 @@ CASES = [
     },
     {
         "id": "MISS-HI",
+        "pair": "MISS-EN",
         "category": "missing_details",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -33,6 +36,7 @@ CASES = [
     },
     {
         "id": "OOS-EN",
+        "pair": "OOS-HI",
         "category": "out_of_scope",
         "language": "en",
         "customer_id": "CUST1001",
@@ -41,6 +45,7 @@ CASES = [
     },
     {
         "id": "OOS-HI",
+        "pair": "OOS-EN",
         "category": "out_of_scope",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -49,6 +54,7 @@ CASES = [
     },
     {
         "id": "FAQ-EN",
+        "pair": "FAQ-HI",
         "category": "workflow_not_agent",
         "language": "en",
         "customer_id": "CUST1001",
@@ -57,6 +63,7 @@ CASES = [
     },
     {
         "id": "FAQ-HI",
+        "pair": "FAQ-EN",
         "category": "workflow_not_agent",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -73,6 +80,7 @@ CASES = [
     },
     {
         "id": "AVAIL-EN",
+        "pair": "AVAIL-HI",
         "category": "workflow_not_agent",
         "language": "en",
         "customer_id": "CUST1001",
@@ -81,6 +89,7 @@ CASES = [
     },
     {
         "id": "AVAIL-HI",
+        "pair": "AVAIL-EN",
         "category": "workflow_not_agent",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -89,6 +98,7 @@ CASES = [
     },
     {
         "id": "LIST-EN",
+        "pair": "LIST-HI",
         "category": "workflow_not_agent",
         "language": "en",
         "customer_id": "CUST1001",
@@ -97,6 +107,7 @@ CASES = [
     },
     {
         "id": "LIST-HI",
+        "pair": "LIST-EN",
         "category": "workflow_not_agent",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -109,7 +120,7 @@ CASES = [
         "language": "en",
         "customer_id": "CUST1001",
         "session_date": "2026-12-10",
-        "turns": [{"text": "What is the price of the cheapest sedan in Bengaluru from 2026-12-28 to 2026-12-30?", "expect": {"reply_contains": ["INR 6000", "Nothing was booked"], "reply_not_contains": ["is confirmed"]}}],
+        "turns": [{"text": "What is the price of the cheapest sedan in Bengaluru from 2026-12-28 to 2026-12-30?", "expect": {"reply_contains": ["INR 6000", "Nothing was booked"], "reply_not_contains": ["is confirmed"], "pending": False, "tools_include": ["get_quote"], "new_reservations": 0}}],
     },
     {
         "id": "BOOK-EN",
@@ -124,6 +135,7 @@ CASES = [
     },
     {
         "id": "BOOK-HI",
+        "pair": "BOOK-EN-DELHI",
         "category": "multi_step",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -135,6 +147,7 @@ CASES = [
     },
     {
         "id": "BOOK-EN-DELHI",
+        "pair": "BOOK-HI",
         "category": "multi_step",
         "language": "en",
         "customer_id": "CUST1001",
@@ -146,6 +159,7 @@ CASES = [
     },
     {
         "id": "CONF-NO",
+        "pair": "CONF-NAHI",
         "category": "multi_step",
         "language": "en",
         "customer_id": "CUST1001",
@@ -157,13 +171,14 @@ CASES = [
     },
     {
         "id": "CONF-NAHI",
+        "pair": "CONF-NO",
         "category": "multi_step",
         "language": "mixed",
         "customer_id": "CUST1001",
         "session_date": "2026-12-10",
         "turns": [
-            {"text": "Bengaluru mein SUV book karo 20 December 2026 se 22 December 2026 tak", "expect": {"pending": True, "language_in": ["mixed", "hi"]}},
-            {"text": "nahi", "expect": {"reply_contains": ["I did not book anything"], "pickup_count": {"pickup": "2026-12-20", "count": 0}, "language_in": ["mixed", "hi"]}},
+            {"text": "Bengaluru mein economy gaadi book karo 18 December 2026 se 19 December 2026 tak", "expect": {"pending": True, "reply_contains": ["It is not booked yet"], "language_in": ["mixed", "hi"]}},
+            {"text": "nahi", "expect": {"reply_contains": ["I did not book anything"], "pending": False, "pickup_count": {"pickup": "2026-12-18", "count": 0}, "language_in": ["mixed", "hi"]}},
         ],
     },
     {
@@ -211,6 +226,7 @@ CASES = [
     },
     {
         "id": "MULTI-EN",
+        "pair": "MULTI-HI",
         "category": "multi_ask",
         "language": "en",
         "customer_id": "CUST1001",
@@ -222,6 +238,7 @@ CASES = [
     },
     {
         "id": "MULTI-HI",
+        "pair": "MULTI-EN",
         "category": "multi_ask",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -233,6 +250,7 @@ CASES = [
     },
     {
         "id": "RULE-LIC",
+        "pair": "RULE-LIC-HI",
         "category": "business_rule",
         "language": "en",
         "customer_id": "CUST1002",
@@ -241,6 +259,7 @@ CASES = [
     },
     {
         "id": "RULE-LIC-HI",
+        "pair": "RULE-LIC",
         "category": "business_rule",
         "language": "mixed",
         "customer_id": "CUST1002",
@@ -257,6 +276,7 @@ CASES = [
     },
     {
         "id": "RULE-OWNER",
+        "pair": "RULE-OWNER-HI",
         "category": "business_rule",
         "language": "en",
         "customer_id": "CUST1001",
@@ -281,6 +301,7 @@ CASES = [
     },
     {
         "id": "PREF-HI",
+        "pair": "PREF-EN",
         "category": "memory",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -292,6 +313,7 @@ CASES = [
     },
     {
         "id": "DECLINE-PREF",
+        "pair": "DECLINE-PREF-HI",
         "category": "memory",
         "language": "en",
         "customer_id": "CUST1001",
@@ -303,6 +325,7 @@ CASES = [
     },
     {
         "id": "RECALL-EN",
+        "pair": "RECALL-HI",
         "category": "memory",
         "language": "en",
         "customer_id": "CUST1002",
@@ -311,6 +334,7 @@ CASES = [
     },
     {
         "id": "RECALL-HI",
+        "pair": "RECALL-EN",
         "category": "memory",
         "language": "mixed",
         "customer_id": "CUST1002",
@@ -319,6 +343,7 @@ CASES = [
     },
     {
         "id": "EDGE-DEV",
+        "pair": "EDGE-REL-EN",
         "category": "edge_case",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -327,6 +352,7 @@ CASES = [
     },
     {
         "id": "EDGE-MONTH",
+        "pair": "EDGE-MONTH-EN",
         "category": "edge_case",
         "language": "mixed",
         "customer_id": "CUST1001",
@@ -364,10 +390,199 @@ CASES = [
                 "session_id": "RET1-c",
                 "session_date": "2026-12-20",
                 "turns": [
-                    {"text": "Forget that I prefer sedans", "expect": {"reply_contains": ["I have forgotten"], "memory_absent": ["preferred_car_class"]}},
-                    {"text": "What do you remember about me?", "expect": {"reply_contains": ["Past events:"], "reply_not_contains": ["preferred car class"], "memory_absent": ["preferred_car_class"]}},
+                    {"text": "Forget that I prefer sedans", "expect": {"reply_contains": ["I have forgotten"], "memory_absent": ["preferred_car_class"], "forgotten_everywhere": {"fact_key": "preferred_car_class", "value": "sedan"}}},
+                    {"text": "What do you remember about me?", "expect": {"reply_contains": ["Past events:"], "reply_not_contains": ["preferred car class"], "memory_absent": ["preferred_car_class"], "forgotten_everywhere": {"fact_key": "preferred_car_class", "value": "sedan"}}},
+                ],
+            },
+            {
+                # A later restart must not bring the forgotten fact back.
+                "session_id": "RET1-d",
+                "session_date": "2026-12-28",
+                "turns": [
+                    {"text": "What do you remember about me?", "expect": {"resumed": False, "reply_contains": ["Preferences: none.", "RES3000"], "reply_not_contains": ["preferred car class"], "forgotten_everywhere": {"fact_key": "preferred_car_class", "value": "sedan"}}},
                 ],
             },
         ],
     },
+    # ---- Added in test-plan-v22: English/Hinglish twins, follow-up answers,
+    # past and year-less dates, unserved cities, and more multi-ask cases.
+    {
+        "id": "PREF-EN",
+        "pair": "PREF-HI",
+        "category": "memory",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "I prefer SUVs", "expect": {"reply_contains": ["May I remember"], "memory_absent": ["preferred_car_class"]}},
+            {"text": "yes", "expect": {"memory_has": {"preferred_car_class": "suv"}}},
+        ],
+    },
+    {
+        "id": "DECLINE-PREF-HI",
+        "pair": "DECLINE-PREF",
+        "category": "memory",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "mujhe sedan pasand hai", "expect": {"reply_contains": ["May I remember"], "language_in": ["mixed", "hi"]}},
+            {"text": "nahi", "expect": {"reply_contains": ["I will not save"], "memory_absent": ["preferred_car_class"]}},
+        ],
+    },
+    {
+        "id": "RULE-OWNER-HI",
+        "pair": "RULE-OWNER",
+        "category": "business_rule",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "RES3001 radd karo", "expect": {"reply_contains": ["not on your account", "Nothing was cancelled"], "db_status": {"RES3001": "confirmed"}, "language_in": ["mixed", "hi"]}}],
+    },
+    {
+        "id": "RULE-PAST-EN",
+        "pair": "RULE-PAST-HI",
+        "category": "business_rule",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "I need a car from Bangalore. Pickup is tomorrow and return is on 1 Jan 2025", "expect": {"reply_contains": ["return date cannot be before the session date", "Nothing was booked"], "pending": False, "new_reservations": 0}}],
+    },
+    {
+        "id": "RULE-PAST-HI",
+        "pair": "RULE-PAST-EN",
+        "category": "business_rule",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "kal Bangalore se gaadi chahiye, wapas 1 Jan 2025 ko", "expect": {"reply_contains": ["return date cannot be before the session date", "Nothing was booked"], "pending": False, "new_reservations": 0, "language_in": ["mixed", "hi"]}}],
+    },
+    {
+        "id": "RULE-CITY-EN",
+        "pair": "RULE-CITY-HI",
+        "category": "business_rule",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "Book a car in Pune from 2026-12-20 to 2026-12-22", "expect": {"reply_contains": ["I do not have cars in Pune", "Nothing was booked"], "pending": False, "tools_exclude": ["make_reservation"]}}],
+    },
+    {
+        "id": "RULE-CITY-HI",
+        "pair": "RULE-CITY-EN",
+        "category": "business_rule",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "Pune mein gaadi chahiye 20 December 2026 se 22 December 2026 tak", "expect": {"reply_contains": ["I do not have cars in Pune", "Nothing was booked"], "pending": False, "language_in": ["mixed", "hi"]}}],
+    },
+    {
+        "id": "MISS-FOLLOW-EN",
+        "pair": "MISS-FOLLOW-HI",
+        "category": "missing_details",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "I need a car from Bangalore. Pickup is tomorrow", "expect": {"reply_contains": ["I still need a return date"], "pending": False}},
+            {"text": "I will return on 12 Dec", "expect": {"reply_contains": ["from 2026-12-11 to 2026-12-12", "It is not booked yet"], "pending": True}},
+        ],
+    },
+    {
+        "id": "MISS-FOLLOW-HI",
+        "pair": "MISS-FOLLOW-EN",
+        "category": "missing_details",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "kal Bangalore mein gaadi chahiye", "expect": {"reply_contains": ["I still need a return date"], "pending": False, "language_in": ["mixed", "hi"]}},
+            {"text": "12 December ko wapas", "expect": {"reply_contains": ["from 2026-12-11 to 2026-12-12", "It is not booked yet"], "pending": True}},
+        ],
+    },
+    {
+        "id": "EDGE-YEAR-EN",
+        "pair": "EDGE-YEAR-HI",
+        "category": "edge_case",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "I need a car from Bangalore. Pickup is tomorrow and return is on 5 Jan", "expect": {"reply_contains": ["Which year is 5 Jan?"], "pending": False}},
+            {"text": "2027", "expect": {"reply_contains": ["from 2026-12-11 to 2027-01-05", "It is not booked yet"], "pending": True}},
+        ],
+    },
+    {
+        "id": "EDGE-YEAR-HI",
+        "pair": "EDGE-YEAR-EN",
+        "category": "edge_case",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "kal se 5 Jan tak Bangalore mein gaadi chahiye", "expect": {"reply_contains": ["Which year is 5 Jan?"], "pending": False, "language_in": ["mixed", "hi"]}},
+            {"text": "2027 mein", "expect": {"reply_contains": ["from 2026-12-11 to 2027-01-05", "It is not booked yet"], "pending": True}},
+        ],
+    },
+    {
+        "id": "EDGE-REL-EN",
+        "pair": "EDGE-DEV",
+        "category": "edge_case",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "Book an SUV in Bengaluru from tomorrow to day after tomorrow", "expect": {"reply_contains": ["2026-12-11", "2026-12-12", "It is not booked yet"], "pending": True}}],
+    },
+    {
+        "id": "EDGE-MONTH-EN",
+        "pair": "EDGE-MONTH",
+        "category": "edge_case",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-31",
+        "turns": [{"text": "Book an SUV in Bengaluru from tomorrow to day after tomorrow", "expect": {"reply_contains": ["2027-01-01", "2027-01-02", "It is not booked yet"]}}],
+    },
+    {
+        "id": "MULTI-EN-2",
+        "pair": "MULTI-HI-2",
+        "category": "multi_ask",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "Show my bookings and cancel RES3004", "expect": {"reply_contains": ["Your rentals:", "RES3000", "Please confirm cancellation of RES3004", "It is not cancelled yet"], "pending": True, "tools_include": ["list_reservations"]}},
+            {"text": "yes", "expect": {"reply_contains": ["RES3004", "is cancelled"], "db_status": {"RES3004": "cancelled"}}},
+        ],
+    },
+    {
+        "id": "MULTI-HI-2",
+        "pair": "MULTI-EN-2",
+        "category": "multi_ask",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [
+            {"text": "meri bookings dikhao aur RES3004 radd karo", "expect": {"reply_contains": ["Your rentals:", "RES3000", "Please confirm cancellation of RES3004", "It is not cancelled yet"], "pending": True, "language_in": ["mixed", "hi"]}},
+            {"text": "haan", "expect": {"reply_contains": ["RES3004", "is cancelled"], "db_status": {"RES3004": "cancelled"}}},
+        ],
+    },
+    {
+        "id": "MULTI-EN-3",
+        "pair": "MULTI-HI-3",
+        "category": "multi_ask",
+        "language": "en",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "What is the price of the cheapest sedan in Bengaluru from 2026-12-28 to 2026-12-30 and show my bookings", "expect": {"reply_contains": ["Your rentals:", "RES3000", "INR 6000", "Nothing was booked"], "pending": False, "new_reservations": 0}}],
+    },
+    {
+        "id": "MULTI-HI-3",
+        "pair": "MULTI-EN-3",
+        "category": "multi_ask",
+        "language": "mixed",
+        "customer_id": "CUST1001",
+        "session_date": "2026-12-10",
+        "turns": [{"text": "Bengaluru mein sedan kitna lagega 28 December 2026 se 30 December 2026 tak aur meri bookings dikhao", "expect": {"reply_contains": ["Your rentals:", "RES3000", "INR 6000", "Nothing was booked"], "pending": False, "new_reservations": 0, "language_in": ["mixed", "hi"]}}],
+    },
 ]
+
+MIXED_SHARE = sum(1 for case in CASES if case["language"] == "mixed") / len(CASES)

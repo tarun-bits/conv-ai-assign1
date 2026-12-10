@@ -74,7 +74,9 @@ def decide_next(payload: dict) -> dict:
             car for car in sorted(cars, key=lambda car: car["daily_rate_inr"])
             if car["car_id"] not in quoted and car["car_id"] not in failed_cars
         ]
-        if pending:
+        # Cars are sorted by daily rate, so the first quote that works is the
+        # cheapest. Stop quoting there instead of pricing every car.
+        if pending and not quoted:
             car = pending[0]
             signature = _sig("get_quote", {"car_id": car["car_id"]})
             if signature in failed:

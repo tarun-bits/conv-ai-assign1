@@ -14,13 +14,17 @@ from servicemate.redact import redact
 
 
 class JsonlLog:
-    def __init__(self, path: Path, names: list[str] | None = None):
+    def __init__(self, path: Path, names: list[str] | None = None, context: dict | None = None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.names = list(names or [])
+        # Added to every line, e.g. run_id, case_id and turn_no from the eval
+        # runner, so each report number can be traced to the case it came from.
+        self.context: dict = dict(context or {})
 
     def write(self, event: dict) -> None:
         payload = {"ts": datetime.now(timezone.utc).isoformat()}
+        payload.update(self.context)
         payload.update(event)
         line = json.dumps(payload, ensure_ascii=True, default=str)
         line = redact(line, self.names)

@@ -11,13 +11,19 @@ Long-term retrieval
   (o200k token ids, mean pooled). Hinglish is canonicalized before this step
 - recency: newest fact first, the simpler ranker used for comparison
 
-Forget writes a tombstone and deletes the fact from the semantic store,
-from episodic notes tagged with that fact, from session slots and from
-message text. A later process must not see it.
+Forget deletes the fact from the semantic store, from episodic notes tagged
+with that fact, from the saved state of every session of that customer
+(slots, pending consent, running summary) and from the messages that stated
+it. It then writes a tombstone holding only a hash of the value, so the
+running summary cannot pick the value up again from older messages, without
+the tombstone itself storing the forgotten value. A later process must not
+see the fact.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import date
 
@@ -36,7 +42,22 @@ from servicemate.db import Database, parse_date
 from servicemate.tokens import encoder_for, estimate_tokens
 
 
-def render_short_term(messages: list[dict], strategy: str, running_summary: str = "") -> dict:
+PREFERENCE_WORDS = ("prefer", "preferred", "pasand", "usual")
+
+
+def value_hash(value: str) -> str:
+    return hashlib.sha256(str(value).strip().lower().encode("utf-8")).hexdigest()[:16]
+
+
+def forgotten_hashes(db: Database, customer_id: str) -> set[str]:
+    rows = db.conn.execute(
+        "SELECT value_hash FROM memory_tombstones WHERE customer_id=? AND value_hash IS NOT NULL",
+        (customer_id,),
+    ).fetchall()
+    return {row["value_hash"] for row in rows}
+
+
+def render_short_term(messages: list[dict], strategy: str, running_summary: str = "", blocked: set[str] | None = None) -> dict:
     if strategy == "window":
         kept = messages[-SHORT_TERM_WINDOW:]
         return {
@@ -48,10 +69,12 @@ def render_short_term(messages: list[dict], strategy: str, running_summary: str 
         }
     recent = messages[-SUMMARY_RECENT_TURNS:]
     older = messages[:-SUMMARY_RECENT_TURNS] if len(messages) > SUMMARY_RECENT_TURNS else []
-    summary = running_summary.strip()
-    extracted = _extractive_summary(older)
-    if extracted and extracted not in summary:
-        summary = (summary + " " + extracted).strip()
+    items = _summary_items(running_summary) + _summary_items(_extractive_summary(older))
+    kept: list[str] = []
+    for item in items:
+        if item not in kept and value_hash(item) not in (blocked or set()):
+            kept.append(item)
+    summary = ("mentioned " + ", ".join(kept)) if kept else ""
     parts = []
     if summary:
         parts.append("Earlier in this session: " + summary)
@@ -63,6 +86,16 @@ def render_short_term(messages: list[dict], strategy: str, running_summary: str 
         "dropped": len(older),
         "text": "\n".join(part for part in parts if part),
     }
+
+
+def _summary_items(summary: str) -> list[str]:
+    items: list[str] = []
+    for chunk in re.split(r"\bmentioned\b", summary or ""):
+        for item in chunk.split(","):
+            item = item.strip()
+            if item:
+                items.append(item)
+    return items
 
 
 def _format_messages(messages: list[dict]) -> str:
@@ -133,17 +166,60 @@ def forget_fact(db: Database, customer_id: str, key: str, on_date: str) -> dict:
         )
     db.conn.execute(
         """
-        INSERT INTO memory_tombstones (customer_id, fact_key, forgotten_on)
-        VALUES (?,?,?)
-        ON CONFLICT(customer_id, fact_key) DO UPDATE SET forgotten_on=excluded.forgotten_on
+        INSERT INTO memory_tombstones (customer_id, fact_key, forgotten_on, value_hash)
+        VALUES (?,?,?,?)
+        ON CONFLICT(customer_id, fact_key) DO UPDATE SET
+            forgotten_on=excluded.forgotten_on,
+            value_hash=excluded.value_hash
         """,
-        (customer_id, key, on_date),
+        (customer_id, key, on_date, value_hash(value) if value else None),
     )
+    states_cleaned = _clean_session_states(db, customer_id, key, value)
     scrubbed = 0
     if value:
-        scrubbed = db.scrub_messages(customer_id, value)
+        # Only messages that stated the preference. A booking confirmation
+        # that mentions "sedan" is a past event, not the forgotten fact.
+        scrubbed = db.scrub_messages(customer_id, value, only_if_any=PREFERENCE_WORDS)
     db.conn.commit()
-    return {"forgotten": key, "value": value, "messages_scrubbed": scrubbed}
+    return {"forgotten": key, "value": value, "messages_scrubbed": scrubbed, "states_cleaned": states_cleaned}
+
+
+def clean_state(state: dict, key: str, value: str) -> bool:
+    """Remove a forgotten fact from one conversation state. True if changed."""
+    changed = False
+    slots = state.get("slots") or {}
+    if key == "preferred_car_class" and value and str(slots.get("car_class", "")).lower() == value.lower():
+        slots.pop("car_class", None)
+        changed = True
+    if key == "preferred_car_class" and slots.pop("use_preference", None):
+        changed = True
+    pending = state.get("consent_pending") or {}
+    if pending.get("fact_key") == key:
+        state["consent_pending"] = None
+        changed = True
+    summary = state.get("running_summary") or ""
+    if value and value.lower() in summary.lower():
+        items = [item for item in _summary_items(summary) if item.lower() != value.lower()]
+        state["running_summary"] = ("mentioned " + ", ".join(items)) if items else ""
+        changed = True
+    return changed
+
+
+def _clean_session_states(db: Database, customer_id: str, key: str, value: str) -> int:
+    rows = db.conn.execute(
+        "SELECT session_id, state_json FROM sessions WHERE customer_id=?",
+        (customer_id,),
+    ).fetchall()
+    changed = 0
+    for row in rows:
+        state = json.loads(row["state_json"])
+        if clean_state(state, key, value):
+            db.conn.execute(
+                "UPDATE sessions SET state_json=? WHERE session_id=?",
+                (json.dumps(state, ensure_ascii=True), row["session_id"]),
+            )
+            changed += 1
+    return changed
 
 
 def semantic_facts(db: Database, customer_id: str) -> list[dict]:
@@ -341,6 +417,8 @@ def trim_context(parts: dict, strategy: str, budget: int = CONTEXT_BUDGET) -> di
         body = "\n".join([system, state, "\n".join(mem), "\n".join(hist), hint])
         return estimate_tokens(body)
 
+    history_before = len(history_lines)
+    memory_before = len(memory_lines)
     if strategy == "drop_memory_first":
         while memory_lines and size(memory_lines, history_lines) > usable:
             memory_lines.pop()
@@ -352,6 +430,15 @@ def trim_context(parts: dict, strategy: str, budget: int = CONTEXT_BUDGET) -> di
         while memory_lines and size(memory_lines, history_lines) > usable:
             memory_lines.pop()
     return {
+        "history_lines_cut": history_before - len(history_lines),
+        "memory_lines_cut": memory_before - len(memory_lines),
+        "part_tokens": {
+            "system": estimate_tokens(system),
+            "state": estimate_tokens(state),
+            "memory": estimate_tokens("\n".join(memory_lines)),
+            "history": estimate_tokens("\n".join(history_lines)),
+            "hint": estimate_tokens(hint),
+        },
         "system": system,
         "state": state,
         "memory": "\n".join(memory_lines),

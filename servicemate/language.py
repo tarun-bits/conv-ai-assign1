@@ -70,7 +70,7 @@ HINDI_MARKERS = {
     "bhool", "bhul", "yaad", "pasand", "theek", "thik", "kya", "kitna", "kitne",
     "subah", "shaam", "wali", "wala", "agle", "hafte", "bhai", "dilli", "radd",
     "somvar", "mangalvar", "budhvar", "guruvar", "shukravar", "shanivar", "ravivar",
-    "mein", "kripya",
+    "mein", "kripya", "wapas", "wapis", "lagega", "dikhao",
 }
 
 YES_EN = {"yes", "y", "ok", "okay", "confirm", "confirmed"}
@@ -323,18 +323,35 @@ _PLACE_SKIP = {
     "the", "a", "an", "my", "your", "our", "this", "that", "tomorrow", "today",
     "day", "after", "next", "car", "cars", "rental", "rent", "booking", "book",
     "suv", "sedan", "economy", "compact", "luxury", "morning", "evening",
+    "bookings", "reservation", "badi", "chhoti", "choti", "hatchback", "premium",
 }
 
 
-def unserved_place(tokens: list[str]) -> str | None:
-    """A city the customer named that this desk does not serve."""
+def _place_word(tok: str) -> bool:
+    return (
+        tok.isalpha()
+        and len(tok) >= 3
+        and tok not in CITY_ALIASES
+        and tok not in _PLACE_SKIP
+        and tok not in HINDI_MARKERS
+        and tok not in MONTHS
+    )
+
+
+def unserved_place(tokens: list[str], enabled: bool = True) -> str | None:
+    """A city the customer named that this desk does not serve.
+
+    English puts the place after "from/in/at". Hindi puts it before the
+    postposition "mein" ("Pune mein gaadi chahiye"), so that order is read
+    too when the mixed-language code path is on.
+    """
     for index, tok in enumerate(tokens):
-        if tok not in {"from", "in", "at"} or index + 1 >= len(tokens):
-            continue
-        nxt = tokens[index + 1]
-        if nxt in CITY_ALIASES or nxt in _PLACE_SKIP or not nxt.isalpha() or len(nxt) < 3:
-            continue
-        return nxt[:1].upper() + nxt[1:]
+        if tok in {"from", "in", "at"} and index + 1 < len(tokens) and _place_word(tokens[index + 1]):
+            nxt = tokens[index + 1]
+            return nxt[:1].upper() + nxt[1:]
+        if enabled and tok == "mein" and index > 0 and _place_word(tokens[index - 1]):
+            prev = tokens[index - 1]
+            return prev[:1].upper() + prev[1:]
     return None
 
 
@@ -487,7 +504,7 @@ def analyze(text: str, session_date: date, *, enabled: bool = True) -> Understan
     if city:
         slots["location"] = city
     else:
-        other = unserved_place(latin_tokens)
+        other = unserved_place(latin_tokens, enabled)
         if other:
             slots["unserved_location"] = other
     car_class = _car_class(latin_tokens, enabled)

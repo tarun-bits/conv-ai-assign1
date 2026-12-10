@@ -35,6 +35,19 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--db-dir", default="data/eval_work")
     evaluate.add_argument("--log", default="logs/eval.jsonl")
     evaluate.add_argument("--output", default="eval/output/summary.json")
+    evaluate.add_argument("--run-id", default="", help="Label for this run, e.g. main, phi3, zeroshot")
+    evaluate.add_argument("--cases", default="", help="Comma-separated case ids. Default: all")
+    evaluate.add_argument("--llm", default="", choices=["", "local", "fake"], help="fake = rule-based stand-in for tests")
+    _add_settings(evaluate)
+
+    sub.add_parser("replay")
+
+    extract = sub.add_parser("extract-eval", help="Score the model's extraction JSON against eval/extract_gold.py")
+    extract.add_argument("--run-id", required=True)
+    extract.add_argument("--log", default="logs/eval.jsonl")
+    extract.add_argument("--repeats", type=int, default=1, help="Ask the same message this many times (temperature test)")
+    extract.add_argument("--llm", default="", choices=["", "local", "fake"])
+    _add_settings(extract)
 
     args = parser.parse_args(argv)
     if args.command == "seed":
@@ -46,7 +59,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "eval":
         from servicemate.evalrunner import run_evaluation
 
-        return run_evaluation(Path(args.db_dir), Path(args.log), Path(args.output))
+        settings = _settings_from_args(args)
+        if args.llm:
+            settings.llm = args.llm
+        cases = [item.strip() for item in args.cases.split(",") if item.strip()]
+        return run_evaluation(
+            Path(args.db_dir),
+            Path(args.log),
+            Path(args.output),
+            settings=settings,
+            run_id=args.run_id or None,
+            case_ids=cases or None,
+        )
+    if args.command == "extract-eval":
+        from servicemate.extract_eval import run_extract_eval
+
+        settings = _settings_from_args(args)
+        if args.llm:
+            settings.llm = args.llm
+        run_extract_eval(settings, log_path=Path(args.log), run_id=args.run_id, repeats=max(1, args.repeats))
+        return 0
+    if args.command == "replay":
+        from servicemate.evalrunner import replay_main
+
+        return replay_main()
     if args.command == "chat":
         return _chat(args)
     return _turn(args)
@@ -58,6 +94,10 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--date", required=True, help="Session date YYYY-MM-DD")
     parser.add_argument("--db", default="")
     parser.add_argument("--log", default="")
+    _add_settings(parser)
+
+
+def _add_settings(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--prompt-version", default="")
     parser.add_argument("--prompting", default="", choices=["", "zeroshot", "fewshot"])
     parser.add_argument("--orchestrator", default="", choices=["", "auto", "react", "baseline"])
@@ -65,15 +105,17 @@ def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--short-term", default="", choices=["", "window", "summary"])
     parser.add_argument("--ranker", default="", choices=["", "similarity", "relevance", "recency"])
     parser.add_argument("--budget", default="", choices=["", "drop_history_first", "drop_memory_first"])
-    parser.add_argument("--paraphrase", default="", choices=["", "on", "off"])
+    parser.add_argument("--context-budget", type=int, default=0, help="Prompt budget in model tokens (default config.CONTEXT_BUDGET)")
+    parser.add_argument("--temperature", type=float, default=None, help="Override temperature for extract/react/repair (Task 2d)")
+    parser.add_argument("--top-p", type=float, default=None)
     parser.add_argument("--model", default="")
 
 
 def _settings_from_args(args) -> Settings:
     settings = Settings.from_env()
-    if args.db:
+    if getattr(args, "db", ""):
         settings.db_path = Path(args.db)
-    if args.log:
+    if getattr(args, "log", ""):
         settings.log_path = Path(args.log)
     if args.prompt_version:
         settings.prompt_version = args.prompt_version
@@ -89,8 +131,12 @@ def _settings_from_args(args) -> Settings:
         settings.memory_ranker = args.ranker
     if args.budget:
         settings.budget_strategy = args.budget
-    if args.paraphrase:
-        settings.paraphrase = args.paraphrase
+    if args.context_budget:
+        settings.context_budget = args.context_budget
+    if args.temperature is not None:
+        settings.temperature = args.temperature
+    if args.top_p is not None:
+        settings.top_p = args.top_p
     if args.model:
         settings.model = args.model
     return settings

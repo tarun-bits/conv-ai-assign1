@@ -7,6 +7,7 @@ never trusted when it claims a booking or a cancellation.
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from datetime import date
@@ -15,6 +16,8 @@ from servicemate.config import (
     AGENT_INTENTS,
     GENERATION,
     LOCATIONS,
+    MAX_IDENTICAL_FAILURES,
+    MAX_REACT_STEPS,
     MUTATING_TOOLS,
     PROMPT_DIR,
     Settings,
@@ -24,8 +27,10 @@ from servicemate.language import analyze
 from servicemate.llm import LLMError, build_llm
 from servicemate.memory import (
     add_episode,
+    clean_state,
     episodes,
     forget_fact,
+    forgotten_hashes,
     recall_text,
     render_memory,
     render_short_term,
@@ -66,6 +71,7 @@ from servicemate.phrases import (
     WHICH_RES,
 )
 from servicemate.policy import baseline_plan
+from servicemate.tokens import estimate_tokens, set_model, tokenizer_name
 from servicemate.tools import ToolGateway, _dates_overlap, booking_block_reason, resolve_car_id
 from servicemate.validate import check_extract, is_business, merge_understanding, parse_json_object
 
@@ -94,6 +100,9 @@ class Dialogue:
         self.settings = settings
         self.log = log
         self.llm = llm or build_llm(settings)
+        # Budget and message token counts use the tokenizer of this model.
+        set_model(None if settings.llm == "fake" else settings.model)
+        self._prompt_parts: dict | None = None
         self.customer_id = customer_id
         self.session_date = session_date
         self.gateway = ToolGateway(db, customer_id, session_date)
@@ -168,7 +177,7 @@ class Dialogue:
         if self.state.get("consent_pending") and code.yes_no is None:
             self.state["consent_pending"] = None
 
-        understood = code.to_json()
+        understood = self._carry_over(text, code.to_json())
         if understood["intent"] in {"book", "quote", "multi"} and self._licence_blocks_new_rental():
             self.route_used = "workflow"
             reply = f"Your {LICENSE}. {NOTHING_BOOKED}."
@@ -181,12 +190,19 @@ class Dialogue:
                 if value and key != "unclear_date":
                     self.state["slots"][key] = value
             self.route_used = "workflow"
+            # Keep the open question in state so a bare "2027" next turn can answer it.
+            self.state["unclear_date"] = unclear
+            self.state["open_intent"] = understood["intent"]
             reply = f"Which year is {unclear}?"
             return self._finish(understood["intent"], code, reply, understood=understood)
         missing = _missing_for(understood["intent"], known)
         needs_model = understood["confidence"] < 0.75 or (
             understood["intent"] in AGENT_INTENTS and not missing
         )
+        if understood.get("carried_over"):
+            # The turn only answered the question the desk asked. The intent
+            # comes from state, so the model is not asked to guess it again.
+            needs_model = False
         if needs_model:
             understood = self._extract_with_model(text, code)
         else:
@@ -199,21 +215,76 @@ class Dialogue:
         self.state["subintents"] = list(understood.get("subintents") or [])
         self._apply_saved_preference(understood)
         reply = self._dispatch(understood)
+        if reply.startswith(ASK_MISSING):
+            self.state["open_intent"] = understood.get("intent")
+        else:
+            self.state["open_intent"] = None
+            self.state["unclear_date"] = None
         return self._finish(understood.get("intent", "unknown"), code, reply, understood=understood)
 
-    def _extract_with_model(self, text: str, code) -> dict:
-        messages = self._messages(
+    def _carry_over(self, text: str, understood: dict) -> dict:
+        """Treat a short answer as the reply to the question the desk asked.
+
+        After "I still need a return date", "I will return on 12 Dec" has no
+        booking words and one date. Without this, that date became the
+        pickup date and the intent was lost. After "Which year is 5 Jan?",
+        "2027" completes the return date.
+        """
+        open_intent = self.state.get("open_intent")
+        if not open_intent or understood.get("intent") not in {"unknown", open_intent}:
+            if understood.get("intent") not in {"unknown", "greeting"}:
+                self.state["open_intent"] = None
+                self.state["unclear_date"] = None
+            return understood
+        slots = dict(understood.get("slots") or {})
+        known = self.state.get("slots") or {}
+        unclear = self.state.get("unclear_date")
+        year = re.search(r"\b(20\d{2})\b", text or "")
+        if unclear and year and not slots.get("return_date"):
+            resolved = analyze(f"{unclear} {year.group(1)}", parse_date(self.session_date)).slots.get("pickup_date")
+            if resolved:
+                if slots.get("pickup_date") == resolved:
+                    slots.pop("pickup_date")
+                slots["return_date"] = resolved
+                self.state["unclear_date"] = None
+        elif known.get("pickup_date") and not known.get("return_date") and slots.get("pickup_date") and not slots.get("return_date"):
+            slots["return_date"] = slots.pop("pickup_date")
+        if not any(slots.get(key) for key in ("location", "pickup_date", "return_date", "car_class", "reservation_id")):
+            return understood
+        merged = dict(understood)
+        merged["intent"] = open_intent
+        merged["subintents"] = list(self.state.get("subintents") or [])
+        merged["slots"] = slots
+        merged["confidence"] = 0.9
+        merged["carried_over"] = True
+        return merged
+
+    def _hint_lines(self, code) -> list[str]:
+        """What the language module read, given to the model as hints (V22).
+
+        The v2 system prompt tells the model to trust these. Before, the
+        prompt said so but no hints were sent. Off in the English-only ablation.
+        """
+        if not self.settings.language_enabled or code is None:
+            return []
+        return [f"CANONICAL_HINTS: {code.canonical}"]
+
+    def extraction_messages(self, text: str, code) -> list[dict]:
+        """The exact extract prompt. Also used by extract_eval for scoring."""
+        return self._messages(
             text,
             extra=[
                 f"SESSION_DATE: {self.session_date}",
                 f"LANGUAGE_CANONICALIZER: {'on' if self.settings.language_enabled else 'off'}",
-                f"PROMPT_VERSION: {self.settings.prompt_version}",
-                f"PROMPTING: {self.settings.prompting}",
-                "Return one JSON object with keys intent, slots, missing_slots and confidence.",
+                *self._hint_lines(code),
+                "Return one JSON object with keys intent, subintents, slots, missing_slots and confidence.",
                 "USER_TEXT:",
                 text,
             ],
         )
+
+    def _extract_with_model(self, text: str, code) -> dict:
+        messages = self.extraction_messages(text, code)
         try:
             result = self._llm(messages, "extract")
         except LLMError as exc:
@@ -229,6 +300,7 @@ class Dialogue:
                 extra=[
                     f"SESSION_DATE: {self.session_date}",
                     f"LANGUAGE_CANONICALIZER: {'on' if self.settings.language_enabled else 'off'}",
+                    *self._hint_lines(code),
                     "The previous output failed these checks: " + "; ".join(errors),
                     "Return one corrected JSON object only.",
                     "USER_TEXT:",
@@ -282,6 +354,16 @@ class Dialogue:
         if self._wants_booking(intent) and self._has_date_overlap():
             self.route_used = "workflow"
             return f"You {OVERLAP}. {NOTHING_BOOKED}."
+        subs = list(self.state.get("subintents") or [])
+        if intent == "multi" and "list" in subs:
+            # More than one ask: list the rentals, then handle what is left.
+            listing = _format_list(self._tool("list_reservations", {}).as_dict())
+            rest = [item for item in subs if item != "list"]
+            self.state["subintents"] = rest
+            rest_intent = _single_goal(rest)
+            if rest_intent is None:
+                return listing
+            return listing + "\n" + self._dispatch({**understood, "intent": rest_intent})
         mode = self.settings.orchestrator
         if intent == "out_of_scope":
             self.route_used = "workflow"
@@ -396,8 +478,9 @@ class Dialogue:
         for key in keys:
             outcome = forget_fact(self.db, self.customer_id, key, self.session_date)
             removed.append(key.replace("_", " "))
-            if self.state["slots"].get("car_class") == outcome.get("value"):
-                self.state["slots"].pop("car_class", None)
+            # This session's state is saved again at the end of the turn, so
+            # clean the copy in memory too, or the fact would be written back.
+            clean_state(self.state, key, outcome.get("value") or "")
         if not facts and not removed:
             return FORGET_WHAT + "?"
         return f"{FORGOT} {', '.join(removed)}. It has been removed from saved preferences and from notes that only recorded it."
@@ -409,7 +492,7 @@ class Dialogue:
         observations: list[dict] = []
         failed: list[str] = []
         attempts: dict[str, int] = {}
-        for step in range(1, 7):
+        for step in range(1, MAX_REACT_STEPS + 1):
             messages = self._messages(
                 "",
                 system_file="react.txt",
@@ -467,7 +550,7 @@ class Dialogue:
                 )
                 failed.append(signature)
                 self.trace.append({"phase": "observe", "tool": name, "ok": False, "error_code": "repeated_call"})
-                if attempts[signature] > 2:
+                if attempts[signature] > MAX_IDENTICAL_FAILURES:
                     return f"{COULD_NOT}. {NOTHING_BOOKED}."
                 continue
             if name in MUTATING_TOOLS:
@@ -535,7 +618,7 @@ class Dialogue:
             self.trace.append({"phase": "observe", "tool": name, "ok": tool_result.ok, "error_code": tool_result.error_code})
             if not tool_result.ok:
                 tail = NOTHING_CANCELLED if intent == "cancel" else NOTHING_BOOKED
-                return f"{COULD_NOT}. {tool_result.error_message} {tail}."
+                return f"{COULD_NOT}. {_sentence(tool_result.error_message)} {tail}."
         self.trace.append({"phase": "respond", "prompt_tokens": 0, "completion_tokens": 0})
         return _render_known(intent, observations) or f"{COULD_NOT}. {NOTHING_BOOKED}."
 
@@ -552,7 +635,7 @@ class Dialogue:
             if quote is None:
                 priced = self._tool("get_quote", {"car_id": car_id, "pickup_date": pickup, "return_date": ret})
                 if not priced.ok:
-                    return f"{COULD_NOT}. {priced.error_message} {NOTHING_BOOKED}."
+                    return f"{COULD_NOT}. {_sentence(priced.error_message)} {NOTHING_BOOKED}."
                 quote = priced.data
             token = "TOK-" + uuid.uuid4().hex[:12]
             self.state["pending_action"] = {
@@ -585,7 +668,7 @@ class Dialogue:
         current = self.gateway.call("get_reservation", {"reservation_id": reservation_id}, confirmed=False)
         self._log_tool(current)
         if not current.ok:
-            return f"{COULD_NOT}. {current.error_message} {NOTHING_CANCELLED}."
+            return f"{COULD_NOT}. {_sentence(current.error_message)} {NOTHING_CANCELLED}."
         if current.data.get("pickup_date") == self.session_date:
             return f"{SAME_DAY}. {NOTHING_CANCELLED}."
         if current.data.get("status") != "confirmed":
@@ -619,7 +702,7 @@ class Dialogue:
         self.trace.append({"phase": "observe", "tool": pending["tool"], "ok": result.ok, "error_code": result.error_code})
         if not result.ok:
             tail = NOTHING_CANCELLED if pending["tool"] == "cancel_reservation" else NOTHING_BOOKED
-            return f"{COULD_NOT}. {result.error_message} {tail}."
+            return f"{COULD_NOT}. {_sentence(result.error_message)} {tail}."
         if pending["tool"] == "make_reservation":
             data = result.data
             self.state["last_mutation"] = {
@@ -691,6 +774,7 @@ class Dialogue:
             self.db.messages(self.state["session_id"]),
             self.settings.short_term,
             self.state.get("running_summary", ""),
+            blocked=forgotten_hashes(self.db, self.customer_id),
         )
         memory = render_memory(
             self.db,
@@ -708,10 +792,31 @@ class Dialogue:
                 ),
                 "memory": memory,
                 "history": history["text"],
-                "hint": "",
+                # The turn's own lines (user text, planner block) count too.
+                "hint": "\n".join(extra or []),
             },
             self.settings.budget_strategy,
+            budget=self.settings.context_budget,
         )
+        slots = self.state.get("slots") or {}
+        # Task 4(b)/4(e) evidence: how the prompt is shared between its parts,
+        # what the budget cut, and which known details the history no longer shows.
+        self._prompt_parts = {
+            **trimmed["part_tokens"],
+            "budget": trimmed["budget"],
+            "budget_strategy": trimmed["strategy"],
+            "history_lines_cut": trimmed["history_lines_cut"],
+            "memory_lines_cut": trimmed["memory_lines_cut"],
+            "short_term": history["strategy"],
+            "messages_total": len(history["messages"]) + history["dropped"],
+            "messages_dropped": history["dropped"],
+            "history_missing": sorted(
+                key
+                for key in ("location", "pickup_date", "return_date", "car_class", "reservation_id")
+                if slots.get(key) and str(slots[key]).lower() not in trimmed["history"].lower()
+            ),
+            "tokenizer": tokenizer_name(),
+        }
         pieces = [trimmed["state"], trimmed["memory"], trimmed["history"], *(extra or [])]
         if text and not any("USER_TEXT:" in piece for piece in pieces):
             pieces.append(text)
@@ -735,6 +840,7 @@ class Dialogue:
                 "event": "tool",
                 "session_id": self.state["session_id"],
                 "customer_id": self.customer_id,
+                "turn": self.state.get("turn"),
                 "tool": result.tool,
                 "ok": result.ok,
                 "error_code": result.error_code or "",
@@ -743,9 +849,12 @@ class Dialogue:
         )
 
     def _llm(self, messages: list[dict], purpose: str):
-        options = GENERATION[purpose]
-        if self.settings.paraphrase == "on" and purpose == "respond":
-            pass
+        options = dict(GENERATION[purpose])
+        if self.settings.temperature is not None and purpose in {"extract", "react", "repair"}:
+            # Task 2(d) experiment: the same turns at another temperature.
+            options["temperature"] = self.settings.temperature
+            options["top_p"] = self.settings.top_p if self.settings.top_p is not None else options["top_p"]
+        parts, self._prompt_parts = self._prompt_parts, None
         result = self.llm.complete(
             messages=messages,
             purpose=purpose,
@@ -759,6 +868,7 @@ class Dialogue:
                 "event": "llm",
                 "session_id": self.state["session_id"],
                 "customer_id": self.customer_id,
+                "turn": self.state.get("turn"),
                 "purpose": purpose,
                 "model": result.model,
                 "temperature": result.temperature,
@@ -770,39 +880,33 @@ class Dialogue:
                 "prompt_version": self.settings.prompt_version,
                 "prompting": self.settings.prompting,
                 "tokenizer": result.tokenizer or result.model,
+                "prompt_parts": parts,
                 "ok": True,
             }
         )
         return result
 
     def _finish(self, intent: str, code, reply: str, understood: dict | None = None) -> dict:
-        if self.settings.paraphrase == "on" and reply:
-            try:
-                paraphrased = self._llm(
-                    [{"role": "system", "content": "Restate the reply without changing facts."}, {"role": "user", "content": "REPLY: " + reply}],
-                    "respond",
-                )
-                if not any(word in paraphrased.text.lower() for word in CLAIM_WORDS if word not in reply.lower()):
-                    if reply.strip() == paraphrased.text.strip() or paraphrased.text.strip():
-                        # Keep the code reply. The call still counts so the optimisation can be measured.
-                        pass
-            except LLMError:
-                pass
         view = render_short_term(
             self.db.messages(self.state["session_id"]),
             self.settings.short_term,
             self.state.get("running_summary", ""),
+            blocked=forgotten_hashes(self.db, self.customer_id),
         )
         self.state["running_summary"] = view["summary"]
         self.db.add_message(self.state["session_id"], "assistant", reply, self.state["turn"])
         self.db.save_state(self.state, resumed=self.resumed)
         prompt_tokens = sum(item.prompt_tokens for item in self.turn_llm)
         completion_tokens = sum(item.completion_tokens for item in self.turn_llm)
+        # The customer's own message in the model's tokenizer: the V22 token
+        # cost of Hinglish vs English, even on turns that need no model call.
+        user_tokens = estimate_tokens(getattr(self, "latest_text", "") or "")
         self.log.write(
             {
                 "event": "turn",
                 "session_id": self.state["session_id"],
                 "customer_id": self.customer_id,
+                "turn": self.state.get("turn"),
                 "intent": intent,
                 "language": code.language,
                 "mix_ratio": round(code.mix_ratio, 3),
@@ -812,6 +916,7 @@ class Dialogue:
                 "tool_count": len(self.turn_tools),
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
+                "user_tokens": user_tokens,
                 "resumed": self.resumed,
                 "recovered": self.recovered,
                 "prompt_version": self.settings.prompt_version,
@@ -836,6 +941,7 @@ class Dialogue:
             "resumed": self.resumed,
             "orchestrator": self.route_used,
             "recovered": self.recovered,
+            "user_tokens": user_tokens,
             "trace": self.trace,
             "prompt_version": self.settings.prompt_version,
             "language_code": self.settings.language_code,
@@ -857,6 +963,22 @@ def _load_system(settings: Settings) -> str:
     else:
         text += "\n\nReturn JSON only. Decide the intent first, then the slots."
     return text
+
+
+def _sentence(text: str | None) -> str:
+    """A tool message as a sentence, so the next sentence does not run on."""
+    text = (text or "").strip()
+    return text if text.endswith((".", "?", "!")) else text + "."
+
+
+def _single_goal(subs: list[str]) -> str | None:
+    """The intent left once one part of a multi-ask has been answered."""
+    if "availability" in subs and "cancel" in subs:
+        return "multi"
+    for goal in ("book", "cancel", "quote", "availability", "list"):
+        if goal in subs:
+            return goal
+    return None
 
 
 def _missing_for(intent: str, slots: dict) -> list[str]:

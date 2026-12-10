@@ -7,6 +7,7 @@ A later session is a new process that opens the same file.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -73,6 +74,7 @@ CREATE TABLE IF NOT EXISTS memory_tombstones (
     customer_id TEXT NOT NULL,
     fact_key TEXT NOT NULL,
     forgotten_on TEXT NOT NULL,
+    value_hash TEXT,
     PRIMARY KEY (customer_id, fact_key)
 );
 """
@@ -111,6 +113,10 @@ class Database:
 
     def migrate(self) -> None:
         self.conn.executescript(SCHEMA)
+        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(memory_tombstones)")}
+        if "value_hash" not in columns:
+            # Older databases: add the hash column used to block a forgotten value.
+            self.conn.execute("ALTER TABLE memory_tombstones ADD COLUMN value_hash TEXT")
         self.conn.commit()
 
     def seed(self) -> None:
@@ -241,7 +247,12 @@ class Database:
         self.conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
         self.conn.commit()
 
-    def scrub_messages(self, customer_id: str, needle: str) -> int:
+    def scrub_messages(self, customer_id: str, needle: str, only_if_any: tuple[str, ...] = ()) -> int:
+        """Replace `needle` with [forgotten] in this customer's messages.
+
+        With `only_if_any`, only messages that also contain one of those words
+        are changed (for a preference: messages that stated the preference).
+        """
         if not needle:
             return 0
         sessions = self.conn.execute(
@@ -255,10 +266,14 @@ class Database:
                 (session["session_id"],),
             ).fetchall()
             for row in rows:
-                if needle.lower() in row["content"].lower():
-                    updated = row["content"].replace(needle, "[forgotten]")
-                    updated = updated.replace(needle.lower(), "[forgotten]")
-                    updated = updated.replace(needle.upper(), "[forgotten]")
+                lines = row["content"].split("\n")
+                for index, line in enumerate(lines):
+                    lowered = line.lower()
+                    if only_if_any and not any(word in lowered for word in only_if_any):
+                        continue
+                    lines[index] = re.sub(re.escape(needle), "[forgotten]", line, flags=re.IGNORECASE)
+                updated = "\n".join(lines)
+                if updated != row["content"]:
                     self.conn.execute(
                         "UPDATE messages SET content=? WHERE id=?",
                         (updated, row["id"]),

@@ -122,10 +122,15 @@ def get_local_model(model_id: str) -> LocalCausalLM:
     return cached
 
 
-def build_llm(settings) -> LocalCausalLM:
+def build_llm(settings):
     kind = (settings.llm or "local").strip().lower()
+    if kind == "fake":
+        # Tests and dry runs only. See servicemate/fake_llm.py.
+        from servicemate.fake_llm import FakeLLM
+
+        return FakeLLM()
     if kind not in {"local", ""}:
         raise LLMError(
-            f"SERVICEMATE_LLM={kind!r} is not used. ServiceMate runs a local Hugging Face model."
+            f"SERVICEMATE_LLM={kind!r} is not used. Use 'local' (Hugging Face model) or 'fake' (tests only)."
         )
     return get_local_model(settings.model)
